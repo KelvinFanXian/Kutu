@@ -4,6 +4,18 @@
 
 Kutu（酷 tool）是面向 Windows 的原生桌面小工具。当前第一个功能是**局域网文件分享**：选择文件夹，点击开始，再把复制的访问地址发给朋友。朋友用浏览器即可浏览、下载和上传文件。后续功能会按实际需求逐步加入。
 
+代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新目前读取 GitHub Release。
+
+从 GitHub 克隆后，添加第二个远端并分别推送：
+
+```powershell
+git remote add gitee https://gitee.com/KelvinFan/kutu.git
+git push origin main
+git push gitee main
+```
+
+本地远端配置保存在 `.git/config`，不会随代码提交；从 Gitee 克隆时请先核对并调整两个远端名称。
+
 > 当前处于首版开发与验证阶段。尚未发布可供普通用户下载的安装包。
 
 ## 使用场景
