@@ -4,7 +4,7 @@
 
 Kutu（酷 tool）是面向 Windows 的原生桌面小工具。当前第一个功能是**局域网文件分享**：选择文件夹，点击开始，再把复制的访问地址发给朋友。朋友用浏览器即可浏览、下载和上传文件。后续功能会按实际需求逐步加入。
 
-代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新目前读取 GitHub Release。
+代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新会检查两边已发布的更新包。
 
 从 GitHub 克隆后，添加第二个远端并分别推送：
 
@@ -86,20 +86,32 @@ sequenceDiagram
 
 ## 更新 Kutu
 
-窗口底部会在启动时检查 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases)；也可点击“检查更新”。有新版本时，点击“下载并更新”，Kutu 会校验下载文件，然后重启完成替换。更新重启期间，正在进行的文件分享会停止，需重新选择文件夹并启动。检查只在启动或点击按钮时发生，不会常驻后台轮询。
+窗口底部会在启动时并行检查 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases) 和 [Gitee Releases](https://gitee.com/KelvinFan/kutu/releases)；也可点击“检查更新”。两边有同一新版本时，Kutu 会从两个更新包各试读少量数据，优先选择当前网络下响应更快的来源。点击“下载并更新”后，如果首选来源失败，会自动换另一个来源；下载完成后校验 SHA-256 并重启替换。更新重启期间，正在进行的文件分享会停止，需重新选择文件夹并启动。检查只在启动或点击按钮时发生，不会常驻后台轮询。
 
 ```mermaid
 sequenceDiagram
     actor Owner as 使用者
     participant App as Kutu
     participant GitHub as GitHub Release
+    participant Gitee as Gitee Release
     participant Helper as 更新程序
     Owner->>App: 打开 Kutu
-    App->>GitHub: 查询最新正式版本
-    GitHub-->>App: 版本与安装包 SHA-256
+    par 查询两个发布源
+        App->>GitHub: 查询最新正式版本及 EXE 摘要
+        App->>Gitee: 查询最新正式版本及 ZIP 校验文件
+    end
+    App->>GitHub: 试读同版本更新包
+    App->>Gitee: 试读同版本更新包
     App-->>Owner: 有新版本时显示更新按钮
     Owner->>App: 点击下载并更新
-    App->>GitHub: 流式下载更新包
+    alt GitHub 当前更快
+        App->>GitHub: 流式下载 EXE
+    else Gitee 当前更快
+        App->>Gitee: 流式下载 ZIP
+    end
+    opt 首选下载失败
+        App->>App: 切换到同版本的另一来源
+    end
     App->>App: 校验大小和 SHA-256
     App->>Helper: 启动校验过的新版程序
     App->>App: 停止分享并退出
@@ -107,7 +119,7 @@ sequenceDiagram
     Helper->>App: 启动新版 Kutu
 ```
 
-目前尚未发布 GitHub Release，因此检查会提示没有新版本。发布流程见[发布说明](docs/RELEASING.md)。
+目前两边尚未发布正式 Release，因此检查会提示没有新版本。只有某一边发布了可校验的更新包时，Kutu 会使用该来源。发布流程见[发布说明](docs/RELEASING.md)。
 
 ## 工作方式
 
@@ -151,7 +163,7 @@ node .\tests\web-filter.test.js
 .\scripts\publish.ps1
 ```
 
-输出位于 `publish\win-x64\Kutu.exe`。自包含程序无需对方安装 .NET Runtime。首次运行 Windows 可能显示未签名程序提示；正式分发前可再考虑代码签名。
+输出位于 `publish\win-x64\Kutu.exe`，同时生成可上传 Gitee 的 `Kutu-win-x64.zip` 与 `.sha256` 校验文件。自包含程序无需对方安装 .NET Runtime。首次运行 Windows 可能显示未签名程序提示；正式分发前可再考虑代码签名。
 
 ## 项目结构
 
@@ -159,8 +171,9 @@ node .\tests\web-filter.test.js
 App.xaml / MainWindow.xaml    Windows 原生桌面界面
 Features/FileShare/           第一个功能：局域网文件分享及网页资源
 Assets/                       黑色盒子 Logo 源图、应用图片与 Windows 图标
-Features/Updates/             GitHub Release 检查、下载校验与更新替换
+Features/Updates/             双源 Release 检查、测速、下载校验与更新替换
 scripts/publish.ps1           发布脚本
+scripts/publish-gitee-release.ps1  可选的 Gitee Release 镜像脚本
 docs/                         产品要求、架构和验证记录
 PLAN.md                       开发计划与进度
 ```

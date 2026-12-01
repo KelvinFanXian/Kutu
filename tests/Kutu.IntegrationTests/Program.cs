@@ -6,6 +6,7 @@ using Kutu.Features.FileShare;
 using Kutu.Features.Updates;
 using System.Text.Json;
 using System.Security.Cryptography;
+using System.IO.Compression;
 
 var scratch = Path.Combine(Path.GetTempPath(), "KutuTests-" + Guid.NewGuid().ToString("N"));
 var shared = Path.Combine(scratch, "shared");
@@ -152,6 +153,32 @@ try
           File.ReadAllText(Path.Combine(scratch, "Kutu.previous.exe")) == "old",
           "更新文件替换并保留旧版备份");
 
+    using var zipMemory = new MemoryStream();
+    using (var archive = new ZipArchive(zipMemory, ZipArchiveMode.Create, leaveOpen: true))
+    using (var writer = new StreamWriter(archive.CreateEntry("Kutu.exe").Open()))
+        writer.Write("mirrored version");
+    var zipBytes = zipMemory.ToArray();
+    using var dualClient = new HttpClient(new DualSourceHandler(zipBytes));
+    var dualUpdater = new ReleaseUpdater(dualClient);
+    var choice = await dualUpdater.CheckAsync(new Version(0, 1, 0));
+    Check(choice is { Mirrors.Count: 2 } && choice.PreferredSource == "Gitee",
+        "两处同版本更新包中优先选择连接更快的 Gitee");
+    var mirrorExe = await dualUpdater.DownloadBestAsync(choice!, destinationDirectory: updateFolder);
+    Check(File.ReadAllText(mirrorExe) == "mirrored version", "校验并解包 Gitee ZIP 更新包");
+    using var fallbackClient = new HttpClient(new DualSourceHandler(zipBytes, failGiteeDownload: true));
+    var fallbackUpdater = new ReleaseUpdater(fallbackClient);
+    var fallbackChoice = await fallbackUpdater.CheckAsync(new Version(0, 1, 0));
+    Check(fallbackChoice?.PreferredSource == "Gitee", "故障源在测速阶段仍可被选中");
+    var fallbackExe = await fallbackUpdater.DownloadBestAsync(fallbackChoice!, destinationDirectory: updateFolder);
+    Check(File.ReadAllText(fallbackExe) == "test", "首选源下载失败后自动回退 GitHub");
+    using var slowerGiteeClient = new HttpClient(new DualSourceHandler(zipBytes, slowGiteeProbe: true));
+    var githubFirst = await new ReleaseUpdater(slowerGiteeClient).CheckAsync(new Version(0, 1, 0));
+    Check(githubFirst?.PreferredSource == "GitHub", "GitHub 连接更快时优先使用 GitHub");
+    using var offlineGiteeClient = new HttpClient(new DualSourceHandler(zipBytes, failGiteeMetadata: true));
+    var githubOnly = await new ReleaseUpdater(offlineGiteeClient).CheckAsync(new Version(0, 1, 0));
+    Check(githubOnly is { Mirrors.Count: 1 } && githubOnly.PreferredSource == "GitHub",
+        "Gitee 不可用时仍可发现 GitHub 更新");
+
     await server.StopAsync();
     Console.WriteLine("PASS: all integration checks");
 }
@@ -182,4 +209,50 @@ sealed class FixedResponseHandler(byte[] bytes) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+}
+
+sealed class DualSourceHandler(byte[] zipBytes, bool failGiteeDownload = false,
+    bool slowGiteeProbe = false, bool failGiteeMetadata = false) : HttpMessageHandler
+{
+    private const string GithubUrl = "https://github.com/KelvinFanXian/Kutu/releases/download/v0.2.0/Kutu-win-x64.exe";
+    private const string GiteeUrl = "https://gitee.com/KelvinFan/kutu/releases/download/v0.2.0/Kutu-win-x64.zip";
+    private const string ChecksumUrl = GiteeUrl + ".sha256";
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var url = request.RequestUri!.AbsoluteUri;
+        var zipHash = Convert.ToHexString(SHA256.HashData(zipBytes));
+        var shaFile = Encoding.ASCII.GetBytes(zipHash + "  Kutu-win-x64.zip\n");
+        if (url.Contains("api.github.com"))
+            return Json(new { tag_name = "v0.2.0", assets = new[] {
+                new { name = "Kutu-win-x64.exe", size = 4, digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("test"))), browser_download_url = GithubUrl }
+            } });
+        if (url.EndsWith("releases/latest", StringComparison.Ordinal))
+        {
+            if (failGiteeMetadata) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            return Json(new { id = 42, tag_name = "v0.2.0" });
+        }
+        if (url.EndsWith("/releases/42/attach_files", StringComparison.Ordinal))
+            return Json(new[] {
+                new { name = "Kutu-win-x64.zip", size = zipBytes.Length, browser_download_url = GiteeUrl },
+                new { name = "Kutu-win-x64.zip.sha256", size = shaFile.Length, browser_download_url = ChecksumUrl }
+            });
+        if (url == ChecksumUrl) return Bytes(shaFile);
+        if (url == GiteeUrl)
+        {
+            if (slowGiteeProbe && request.Headers.Range is not null) await Task.Delay(160, cancellationToken);
+            return failGiteeDownload && request.Headers.Range is null
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : Bytes(zipBytes);
+        }
+        if (url == GithubUrl)
+        {
+            if (request.Headers.Range is not null) await Task.Delay(80, cancellationToken);
+            return Bytes(Encoding.UTF8.GetBytes("test"));
+        }
+        throw new Exception("Unexpected update URL: " + url);
+    }
+
+    private static HttpResponseMessage Json<T>(T value) => Bytes(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value)));
+    private static HttpResponseMessage Bytes(byte[] value) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(value) };
 }

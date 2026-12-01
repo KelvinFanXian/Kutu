@@ -15,9 +15,9 @@ public partial class MainWindow : Window
     private ShareServer? _server;
     private string? _folder;
     private bool _busy;
-    private static readonly HttpClient UpdateClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient UpdateClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly ReleaseUpdater _updater = new(UpdateClient);
-    private AvailableUpdate? _availableUpdate;
+    private UpdateChoice? _availableUpdate;
     private bool _checkingUpdate;
     private bool _installingUpdate;
 
@@ -152,7 +152,7 @@ public partial class MainWindow : Window
             InstallUpdateButton.Visibility = _availableUpdate is null ? Visibility.Collapsed : Visibility.Visible;
             UpdateStatusText.Text = _availableUpdate is null
                 ? (silent ? "" : "当前已是最新版本，或尚未发布新版本。")
-                : $"发现新版本 v{_availableUpdate.Version.ToString(3)}";
+                : $"发现新版本 v{_availableUpdate.Version.ToString(3)} · 优先使用 {_availableUpdate.PreferredSource}";
         }
         catch (Exception ex)
         {
@@ -181,8 +181,10 @@ public partial class MainWindow : Window
         InstallUpdateButton.IsEnabled = false;
         try
         {
-            var progress = new Progress<int>(value => UpdateStatusText.Text = $"正在下载更新… {value}%");
-            var package = await _updater.DownloadAsync(_availableUpdate, progress);
+            var source = _availableUpdate.PreferredSource;
+            var progress = new Progress<int>(value => UpdateStatusText.Text = $"正在从 {source} 下载更新… {value}%");
+            var package = await _updater.DownloadBestAsync(_availableUpdate,
+                selected => { source = selected; UpdateStatusText.Text = $"正在连接 {selected}…"; }, progress);
             UpdateStatusText.Text = "正在重启以完成更新…";
             Process.Start(new ProcessStartInfo(package)
             {
