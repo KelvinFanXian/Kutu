@@ -1,7 +1,6 @@
 using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
-using System.Text;
 using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
@@ -199,7 +198,6 @@ public partial class MainWindow : Window
         RemoteAddressStateText.Text = addresses.Count == 0
             ? "局域网地址：未找到；请连接 Wi-Fi 或网线。"
             : $"局域网地址：{addresses[0].Ip}（可在下方切换网卡）";
-        SaveRdpButton.IsEnabled = addresses.Count > 0;
     }
 
     private async void RefreshRemoteStatus_Click(object sender, RoutedEventArgs e) => await RefreshRemoteStatusAsync();
@@ -254,32 +252,6 @@ public partial class MainWindow : Window
     {
         try { RemoteDesktopTools.OpenSettings(); }
         catch (Exception ex) { RemoteOverallStatusText.Text = $"无法打开 Windows 设置：{ex.Message}"; }
-    }
-
-    private void SaveRdp_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshRemoteAddresses();
-        if (RemoteAddressPicker.SelectedItem is not LocalAddress address)
-        {
-            RemoteCopyStatusText.Text = "没有可用的局域网地址，请连接 Wi-Fi 或网线。";
-            return;
-        }
-        var target = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
-        var dialog = new SaveFileDialog
-        {
-            Title = "保存远程桌面连接文件",
-            Filter = "远程桌面连接文件 (*.rdp)|*.rdp",
-            DefaultExt = ".rdp",
-            FileName = $"Kutu-{address.Ip.ToString().Replace('.', '-')}.rdp",
-            OverwritePrompt = true
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            File.WriteAllText(dialog.FileName, RemoteDesktopTools.BuildConnectionFile(target), Encoding.Unicode);
-            RemoteCopyStatusText.Text = "连接文件已保存。发给朋友后，对方双击文件并输入这台电脑的 Windows 账户和密码即可连接。";
-        }
-        catch (Exception ex) { RemoteCopyStatusText.Text = $"保存失败：{ex.Message}"; }
     }
 
     private void RemoteTargetInput_KeyDown(object sender, KeyEventArgs e)

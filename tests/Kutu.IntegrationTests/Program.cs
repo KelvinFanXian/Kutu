@@ -46,14 +46,9 @@ try
           RemoteDesktopTools.NormalizeTarget("http://192.168.1.23") is null &&
           RemoteDesktopTools.NormalizeTarget("192.168.1.23:0") is null &&
           RemoteDesktopTools.NormalizeTarget("name /admin") is null, "远程连接地址校验");
-    var connectionFile = RemoteDesktopTools.BuildConnectionFile("192.168.1.23");
-    Check(connectionFile.Contains("full address:s:192.168.1.23") &&
-          !connectionFile.Contains("password", StringComparison.OrdinalIgnoreCase) &&
-          !connectionFile.Contains("username", StringComparison.OrdinalIgnoreCase) &&
-          !connectionFile.Contains("prompt for credentials", StringComparison.OrdinalIgnoreCase) &&
-          RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3389) == "192.168.1.23" &&
+    Check(RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3389) == "192.168.1.23" &&
           RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3390) == "192.168.1.23:3390",
-          "连接文件无凭据且自定义端口地址正确");
+          "默认与自定义端口地址正确");
     var remoteSettings = Path.Combine(scratch, "settings");
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) is null, "首次无远程连接记录");
     RemoteDesktopTools.SaveLastTarget(remoteSettings, "192.168.1.23:3390");

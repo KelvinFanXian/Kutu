@@ -52,9 +52,6 @@ internal static class RemoteDesktopTools
         return IsValidHost(target) ? target : null;
     }
 
-    internal static string BuildConnectionFile(string target) =>
-        $"full address:s:{target}\r\nenablecredsspsupport:i:1\r\n";
-
     internal static string FormatAddress(IPAddress ip, int port) =>
         port == 3389 ? ip.ToString() : $"{ip}:{port}";
 
