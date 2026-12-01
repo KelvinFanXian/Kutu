@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Kutu.Features.FileShare;
 using Kutu.Features.Updates;
+using Kutu.Features.RemoteDesktop;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.IO.Compression;
@@ -31,6 +32,27 @@ var server = new ShareServer(shared, port, loopbackOnly: true);
 using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 try
 {
+    Check(RemoteDesktopTools.SupportsHosting("Core") == false &&
+          RemoteDesktopTools.SupportsHosting("Professional") == true &&
+          RemoteDesktopTools.SupportsHosting("Enterprise") == true &&
+          RemoteDesktopTools.SupportsHosting(null) is null, "远程桌面主机系统版本判断");
+    Check(RemoteDesktopTools.NormalizeTarget(" 192.168.1.23:3390 ") == "192.168.1.23:3390" &&
+          RemoteDesktopTools.NormalizeTarget("Office-PC") == "Office-PC" &&
+          RemoteDesktopTools.NormalizeTarget("http://192.168.1.23") is null &&
+          RemoteDesktopTools.NormalizeTarget("192.168.1.23:0") is null &&
+          RemoteDesktopTools.NormalizeTarget("name /admin") is null, "远程连接地址校验");
+    var connectionFile = RemoteDesktopTools.BuildConnectionFile("192.168.1.23");
+    Check(connectionFile.Contains("full address:s:192.168.1.23") &&
+          !connectionFile.Contains("password", StringComparison.OrdinalIgnoreCase) &&
+          !connectionFile.Contains("username", StringComparison.OrdinalIgnoreCase) &&
+          !connectionFile.Contains("prompt for credentials", StringComparison.OrdinalIgnoreCase) &&
+          RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3389) == "192.168.1.23" &&
+          RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3390) == "192.168.1.23:3390",
+          "连接文件无凭据且自定义端口地址正确");
+    var remoteSettings = Path.Combine(scratch, "settings");
+    Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) is null, "首次无远程连接记录");
+    RemoteDesktopTools.SaveLastTarget(remoteSettings, "192.168.1.23:3390");
+    Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) == "192.168.1.23:3390", "记住上次连接地址");
     Check(ShareServer.DefaultPort == 1234, "正式共享端口固定为 1234");
     await server.StartAsync();
 

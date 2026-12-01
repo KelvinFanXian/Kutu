@@ -1,12 +1,15 @@
 using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text;
 using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using Kutu.Features.FileShare;
 using Kutu.Features.Updates;
+using Kutu.Features.RemoteDesktop;
 using System.Diagnostics;
 
 namespace Kutu;
@@ -21,6 +24,10 @@ public partial class MainWindow : Window
     private UpdateChoice? _availableUpdate;
     private bool _checkingUpdate;
     private bool _installingUpdate;
+    private int _remotePort = 3389;
+    private bool _checkingRemoteStatus;
+    private static readonly string RemoteSettingsDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kutu");
 
     public MainWindow()
     {
@@ -28,16 +35,23 @@ public partial class MainWindow : Window
         ShowPage(remoteDesktop: false);
         Closed += (_, _) => _server?.Dispose();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
+        RemoteTargetInput.Text = RemoteDesktopTools.LoadLastTarget(RemoteSettingsDirectory) ?? "";
         Loaded += async (_, _) =>
         {
             RefreshRemoteAddresses();
+            await RefreshRemoteStatusAsync();
             await CheckForUpdateAsync(silent: true);
         };
     }
 
     private void FileShareNav_Click(object sender, RoutedEventArgs e) => ShowPage(remoteDesktop: false);
 
-    private void RemoteDesktopNav_Click(object sender, RoutedEventArgs e) => ShowPage(remoteDesktop: true);
+    private async void RemoteDesktopNav_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(remoteDesktop: true);
+        RefreshRemoteAddresses();
+        await RefreshRemoteStatusAsync();
+    }
 
     private void ShowPage(bool remoteDesktop)
     {
@@ -147,7 +161,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var remoteAddress = address.Ip.ToString();
+        var remoteAddress = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
         try
         {
             Clipboard.SetText(remoteAddress);
@@ -166,7 +180,7 @@ public partial class MainWindow : Window
     private void RemoteAddressPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (RemoteAddressPicker.SelectedItem is LocalAddress address)
-            RemoteAddressText.Text = address.Ip.ToString();
+            RemoteAddressText.Text = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
     }
 
     private void RefreshRemoteAddresses()
@@ -176,6 +190,116 @@ public partial class MainWindow : Window
         RemoteAddressPicker.ItemsSource = addresses;
         RemoteAddressPicker.SelectedItem = addresses.FirstOrDefault(x => Equals(x.Ip, previous)) ?? addresses.FirstOrDefault();
         if (addresses.Count == 0) RemoteAddressText.Text = "没有检测到可用的局域网地址";
+        RemoteAddressStateText.Text = addresses.Count == 0
+            ? "局域网地址：未找到；请连接 Wi-Fi 或网线。"
+            : $"局域网地址：{addresses[0].Ip}（可在下方切换网卡）";
+        SaveRdpButton.IsEnabled = addresses.Count > 0;
+    }
+
+    private async void RefreshRemoteStatus_Click(object sender, RoutedEventArgs e) => await RefreshRemoteStatusAsync();
+
+    private async Task RefreshRemoteStatusAsync()
+    {
+        if (_checkingRemoteStatus) return;
+        _checkingRemoteStatus = true;
+        RefreshRemoteStatusButton.IsEnabled = false;
+        RemoteOverallStatusText.Text = "正在检查这台电脑…";
+        try
+        {
+            var status = await RemoteDesktopTools.CheckAsync();
+            _remotePort = status.Port;
+            RemoteEditionText.Text = $"Windows 版本：{status.Edition}" + (status.HostSupported == false ? "（不能作为远程桌面被控端）" : "");
+            RemoteEnabledText.Text = "远程桌面设置：" + (status.Enabled switch
+            {
+                true => "已开启",
+                false => "未开启",
+                null => "无法读取"
+            });
+            RemoteListenerText.Text = $"本机端口 {status.Port}：" + (status.Listening ? "有程序响应" : "未检测到监听");
+            RemoteOverallStatusText.Text = status.HostSupported == false
+                ? "这台电脑的 Windows 版本不支持被远程桌面连接；仍可用下方入口连接别人的电脑。"
+                : status.Enabled == false
+                    ? "远程桌面未开启。点击下方按钮打开 Windows 设置。"
+                    : !status.Listening
+                        ? "未检测到远程桌面端口监听。请检查 Windows 设置或系统服务。"
+                        : RemoteAddressPicker.Items.Count == 0
+                            ? "远程桌面端口有响应，但还没有可复制的局域网地址。"
+                            : "本机检查通过。请从另一台电脑测试实际连接。";
+            RemoteOverallStatusText.Foreground = status.HostSupported == true && status.Enabled == true && status.Listening && RemoteAddressPicker.Items.Count > 0
+                ? new SolidColorBrush(Color.FromRgb(21, 128, 61))
+                : new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            if (RemoteAddressPicker.SelectedItem is LocalAddress address)
+                RemoteAddressText.Text = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
+        }
+        catch (Exception ex)
+        {
+            RemoteOverallStatusText.Text = $"检查失败：{ex.Message}";
+        }
+        finally
+        {
+            _checkingRemoteStatus = false;
+            RefreshRemoteStatusButton.IsEnabled = true;
+        }
+    }
+
+    private void OpenRemoteSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try { RemoteDesktopTools.OpenSettings(); }
+        catch (Exception ex) { RemoteOverallStatusText.Text = $"无法打开 Windows 设置：{ex.Message}"; }
+    }
+
+    private void SaveRdp_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshRemoteAddresses();
+        if (RemoteAddressPicker.SelectedItem is not LocalAddress address)
+        {
+            RemoteCopyStatusText.Text = "没有可用的局域网地址，请连接 Wi-Fi 或网线。";
+            return;
+        }
+        var target = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
+        var dialog = new SaveFileDialog
+        {
+            Title = "保存远程桌面连接文件",
+            Filter = "远程桌面连接文件 (*.rdp)|*.rdp",
+            DefaultExt = ".rdp",
+            FileName = $"Kutu-{address.Ip.ToString().Replace('.', '-')}.rdp",
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllText(dialog.FileName, RemoteDesktopTools.BuildConnectionFile(target), Encoding.Unicode);
+            RemoteCopyStatusText.Text = "连接文件已保存。发给朋友后，对方双击文件并输入这台电脑的 Windows 账户和密码即可连接。";
+        }
+        catch (Exception ex) { RemoteCopyStatusText.Text = $"保存失败：{ex.Message}"; }
+    }
+
+    private void RemoteTargetInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        ConnectRemote_Click(sender, e);
+    }
+
+    private void ConnectRemote_Click(object sender, RoutedEventArgs e)
+    {
+        var target = RemoteDesktopTools.NormalizeTarget(RemoteTargetInput.Text);
+        if (target is null)
+        {
+            RemoteClientStatusText.Text = "请输入有效的 IPv4 地址或电脑名；需要指定端口时写成 地址:端口。";
+            return;
+        }
+        try
+        {
+            RemoteDesktopTools.OpenClient(target);
+            try
+            {
+                RemoteDesktopTools.SaveLastTarget(RemoteSettingsDirectory, target);
+                RemoteClientStatusText.Text = "已打开 Windows 远程桌面连接。Kutu 已记住此地址，下次可直接连接；请按系统提示登录。";
+            }
+            catch (Exception) { RemoteClientStatusText.Text = "已打开 Windows 远程桌面连接，请按系统提示登录。"; }
+        }
+        catch (Exception ex) { RemoteClientStatusText.Text = $"无法打开远程桌面连接：{ex.Message}"; }
     }
 
     private void RefreshAddresses()

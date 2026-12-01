@@ -123,11 +123,26 @@
             <ScrollViewer x:Name="RemoteDesktopPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Margin="30,28,30,26">
                     <TextBlock Text="远程桌面" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
-                    <TextBlock Text="复制这台电脑的局域网地址，用 Windows 自带的远程桌面连接。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
+                    <TextBlock Text="检查连接条件、准备发给朋友的地址，也能直接连接另一台电脑。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="远程桌面连接" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
-                    <TextBlock Text="复制这台电脑当前的局域网地址，在另一台 Windows 电脑上使用系统自带的“远程桌面连接”。无需先启动文件分享。" TextWrapping="Wrap" Foreground="#64748B" Margin="0,7,0,15" />
+                    <DockPanel LastChildFill="True">
+                        <Button x:Name="RefreshRemoteStatusButton" Content="重新检查" Click="RefreshRemoteStatus_Click" Style="{StaticResource SecondaryButton}" DockPanel.Dock="Right" Padding="12,7" Margin="12,0,0,0" />
+                        <TextBlock Text="这台电脑能被连接吗" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock x:Name="RemoteOverallStatusText" Text="正在检查…" Foreground="#2463EB" FontSize="14" FontWeight="SemiBold" Margin="0,13,0,10" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RemoteEditionText" Foreground="#475569" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RemoteEnabledText" Foreground="#475569" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RemoteListenerText" Foreground="#475569" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RemoteAddressStateText" Foreground="#475569" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <Button Content="打开 Windows 远程桌面设置" Click="OpenRemoteSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,15,0,0" />
+                    <TextBlock Text="本机检查不能代替另一台电脑的连通测试；防火墙和网络隔离仍可能阻止连接。" FontSize="12" Foreground="#64748B" Margin="0,10,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="把连接方式发给朋友" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
+                    <TextBlock Text="复制当前地址，或生成一个不含密码的 .rdp 连接文件发给朋友。无需先启动文件分享。" TextWrapping="Wrap" Foreground="#64748B" Margin="0,7,0,15" />
                     <ComboBox x:Name="RemoteAddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="RemoteAddressPicker_SelectionChanged" Margin="0,0,0,10" />
                     <DockPanel LastChildFill="True">
                         <Button x:Name="CopyRemoteButton" Content="复制远程桌面地址" Click="CopyRemoteAddress_Click" DockPanel.Dock="Right" Margin="12,0,0,0" />
@@ -135,6 +150,7 @@
                             <TextBlock x:Name="RemoteAddressText" Text="正在检测局域网地址" Foreground="#475569" TextTrimming="CharacterEllipsis" />
                         </Border>
                     </DockPanel>
+                    <Button x:Name="SaveRdpButton" Content="生成连接文件…" Click="SaveRdp_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0" />
                     <TextBlock x:Name="RemoteCopyStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
                     <Border x:Name="RemoteGuide" Background="#F2F5FA" CornerRadius="8" Padding="14" Margin="0,12,0,0" Visibility="Collapsed">
                         <StackPanel>
@@ -142,9 +158,22 @@
                             <TextBlock Text="1. 先在这台电脑的 Windows“设置 → 系统 → 远程桌面”中开启远程桌面。作为被控端需要 Windows 专业版、企业版或教育版。" TextWrapping="Wrap" Foreground="#475569" Margin="0,8,0,0" />
                             <TextBlock Text="2. 让两台电脑连接同一局域网，并保持这台电脑开机、未休眠。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
                             <TextBlock Text="3. 在另一台 Windows 电脑按 Win + R，输入 mstsc 并回车；在“计算机”中粘贴刚复制的地址，点击“连接”。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
-                            <TextBlock Text="4. 按提示输入这台电脑的 Windows 账户和密码。Kutu 只帮助复制地址，不会修改远程桌面或防火墙设置。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
+                            <TextBlock Text="4. 按 Windows 提示输入这台电脑的账户和密码。如果对方电脑提供“记住我的凭据”，可自行选择保存，下次用同一地址连接更方便。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="连接另一台电脑" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
+                    <TextBlock Text="填入收到的 IP 或电脑名，直接打开系统远程桌面连接。Kutu 会记住上次连接的地址。" TextWrapping="Wrap" Foreground="#64748B" Margin="0,7,0,15" />
+                    <DockPanel LastChildFill="True">
+                        <Button Content="连接" Click="ConnectRemote_Click" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="90" />
+                        <TextBox x:Name="RemoteTargetInput" Height="42" VerticalContentAlignment="Center" Padding="12,0" FontSize="14" KeyDown="RemoteTargetInput_KeyDown" ToolTip="输入 IPv4 地址或电脑名；非默认端口可写成 地址:端口" />
+                    </DockPanel>
+                    <TextBlock x:Name="RemoteClientStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="首次连接时，若 Windows 提供“记住我的凭据”，可按需勾选；以后在此输入同一地址即可复用。密码由 Windows 管理，Kutu 不读取或保存。" Foreground="#64748B" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
