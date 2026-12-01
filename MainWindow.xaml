@@ -79,9 +79,9 @@
                                 <Setter TargetName="TabBorder" Property="Background" Value="#F4F7FB" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBorder" Property="Background" Value="White" />
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#DDE5EF" />
-                                <Setter Property="Foreground" Value="#17294D" />
+                                <Setter TargetName="TabBorder" Property="Background" Value="#D9E8FF" />
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#9DBCF3" />
+                                <Setter Property="Foreground" Value="#17458A" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
