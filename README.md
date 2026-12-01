@@ -2,7 +2,7 @@
 
 # Kutu
 
-Kutu（酷 tool）是面向 Windows 的原生桌面小工具。当前第一个功能是**局域网文件分享**：选择文件夹，点击开始，再把复制的访问地址发给朋友。朋友用浏览器即可浏览、下载和上传文件。后续功能会按实际需求逐步加入。
+Kutu（酷 tool）是面向 Windows 的原生桌面小工具。可以在局域网内分享文件，也能复制本机地址，供另一台电脑通过 Windows 远程桌面连接。后续功能会按实际需求逐步加入。
 
 代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新会检查两边已发布的更新包。
 
@@ -67,6 +67,23 @@ sequenceDiagram
     Browser-->>Friend: 显示每个文件的结果
 ```
 
+### 用例三：从另一台电脑连接本机桌面
+
+```mermaid
+sequenceDiagram
+    actor Owner as 本机用户
+    participant App as Kutu
+    participant Windows as Windows 远程桌面
+    actor Friend as 另一台电脑的用户
+    Owner->>Windows: 在设置中开启远程桌面
+    Owner->>App: 选择网卡，点击复制远程桌面地址
+    App-->>Owner: 复制当前局域网 IP，并展示连接步骤
+    Owner-->>Friend: 通过可信方式发送地址和登录说明
+    Friend->>Windows: 在另一台电脑运行 mstsc，粘贴 IP
+    Windows-->>Friend: 要求输入本机 Windows 账户凭据
+    Friend->>Windows: 登录并连接
+```
+
 ## 使用方法
 
 1. 打开 `Kutu.exe`，点击“选择文件夹”。
@@ -83,6 +100,14 @@ sequenceDiagram
 常见图片会在列表中显示缩略图。点击缩略图或右侧眼睛图标可放大预览；点击文件名或右侧下载图标可下载原文件。超过 20 MB 的图片和浏览器不支持直接预览的格式仍显示类型图标。
 
 浏览器标签页使用 Kutu 图标。网页顶部保持简洁，让文件筛选和列表优先进入视线。
+
+## 远程桌面连接
+
+1. 在要被控制的电脑上，打开 Windows“设置 → 系统 → 远程桌面”并开启远程桌面。被控电脑需要 Windows 专业版、企业版或教育版；保持开机且未休眠。
+2. 在 Kutu 的“远程桌面连接”区域选择当前使用的网卡，点击“复制远程桌面地址”。每次点击都会重新检测 IP，复制后窗口会展示下一步操作。此操作无需启动文件分享。
+3. 在同一局域网的另一台 Windows 电脑上，按 `Win + R`，输入 `mstsc` 并回车。在“计算机”一栏粘贴地址，点击“连接”，再输入被控电脑的 Windows 账户和密码。
+
+复制的是纯 IP，例如 `192.168.1.23`，不是文件分享的网址。Kutu 不会开启远程桌面、修改防火墙或代替 Windows 进行身份验证。请仅向可信任的人提供连接信息。
 
 ## 更新 Kutu
 

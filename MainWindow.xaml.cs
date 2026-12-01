@@ -26,7 +26,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Closed += (_, _) => _server?.Dispose();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
-        Loaded += async (_, _) => await CheckForUpdateAsync(silent: true);
+        Loaded += async (_, _) =>
+        {
+            RefreshRemoteAddresses();
+            await CheckForUpdateAsync(silent: true);
+        };
     }
 
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)
@@ -115,6 +119,47 @@ public partial class MainWindow : Window
     {
         if (_server is not null && AddressPicker.SelectedItem is LocalAddress address)
             UrlText.Text = $"http://{address.Ip}:{_server.Port}/";
+    }
+
+    private void CopyRemoteAddress_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshRemoteAddresses();
+        if (RemoteAddressPicker.SelectedItem is not LocalAddress address)
+        {
+            RemoteGuide.Visibility = Visibility.Collapsed;
+            RemoteCopyStatusText.Text = "未找到可用的局域网 IPv4 地址。请连接 Wi-Fi 或网线后再试。";
+            return;
+        }
+
+        var remoteAddress = address.Ip.ToString();
+        try
+        {
+            Clipboard.SetText(remoteAddress);
+            RemoteAddressText.Text = remoteAddress;
+            RemoteCopyStatusText.Text = "已复制。接下来在另一台电脑按下方步骤连接。";
+            RemoteGuide.Visibility = Visibility.Visible;
+            RemoteGuide.BringIntoView();
+        }
+        catch (Exception ex)
+        {
+            RemoteGuide.Visibility = Visibility.Collapsed;
+            RemoteCopyStatusText.Text = $"剪贴板暂时不可用：{ex.Message}。可手动复制上方地址。";
+        }
+    }
+
+    private void RemoteAddressPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RemoteAddressPicker.SelectedItem is LocalAddress address)
+            RemoteAddressText.Text = address.Ip.ToString();
+    }
+
+    private void RefreshRemoteAddresses()
+    {
+        var previous = (RemoteAddressPicker.SelectedItem as LocalAddress)?.Ip;
+        var addresses = NetworkAddresses.GetCurrent();
+        RemoteAddressPicker.ItemsSource = addresses;
+        RemoteAddressPicker.SelectedItem = addresses.FirstOrDefault(x => Equals(x.Ip, previous)) ?? addresses.FirstOrDefault();
+        if (addresses.Count == 0) RemoteAddressText.Text = "没有检测到可用的局域网地址";
     }
 
     private void RefreshAddresses()
