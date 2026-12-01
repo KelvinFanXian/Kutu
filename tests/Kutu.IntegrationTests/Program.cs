@@ -36,6 +36,11 @@ try
           RemoteDesktopTools.SupportsHosting("Professional") == true &&
           RemoteDesktopTools.SupportsHosting("Enterprise") == true &&
           RemoteDesktopTools.SupportsHosting(null) is null, "远程桌面主机系统版本判断");
+    Check(RemoteDesktopTools.GetHostAction(new RemoteDesktopStatus("专业版", true, true, 3389, true)) is null &&
+          RemoteDesktopTools.GetHostAction(new RemoteDesktopStatus("专业版", true, false, 3389, false))?.Contains("尚未开启") == true &&
+          RemoteDesktopTools.GetHostAction(new RemoteDesktopStatus("家庭版", false, false, 3389, false))?.Contains("不支持") == true &&
+          RemoteDesktopTools.GetHostAction(new RemoteDesktopStatus("专业版", true, true, 3389, false))?.Contains("未响应") == true,
+          "连接引导只提示未完成的条件");
     Check(RemoteDesktopTools.NormalizeTarget(" 192.168.1.23:3390 ") == "192.168.1.23:3390" &&
           RemoteDesktopTools.NormalizeTarget("Office-PC") == "Office-PC" &&
           RemoteDesktopTools.NormalizeTarget("http://192.168.1.23") is null &&

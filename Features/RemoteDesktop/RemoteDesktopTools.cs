@@ -58,6 +58,16 @@ internal static class RemoteDesktopTools
     internal static string FormatAddress(IPAddress ip, int port) =>
         port == 3389 ? ip.ToString() : $"{ip}:{port}";
 
+    internal static string? GetHostAction(RemoteDesktopStatus? status)
+    {
+        if (status is null) return "尚未确认本机远程桌面状态，请查看上方检查结果。";
+        if (status.HostSupported == false) return "这台电脑的 Windows 版本不支持被控端，请换用支持远程桌面的版本。";
+        if (status.Enabled == false) return "这台电脑尚未开启远程桌面，请点击上方按钮打开 Windows 设置。";
+        if (status.Enabled is null) return "无法确认远程桌面是否开启，请查看上方的 Windows 设置。";
+        if (!status.Listening) return "本机远程桌面端口未响应，请查看上方检查结果。";
+        return null;
+    }
+
     internal static string? LoadLastTarget(string settingsDirectory)
     {
         try { return NormalizeTarget(File.ReadAllText(Path.Combine(settingsDirectory, "last-remote-target.txt"))); }

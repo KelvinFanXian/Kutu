@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private bool _installingUpdate;
     private int _remotePort = 3389;
     private bool _checkingRemoteStatus;
+    private RemoteDesktopStatus? _remoteStatus;
     private static readonly string RemoteSettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kutu");
 
@@ -151,7 +152,7 @@ public partial class MainWindow : Window
             UrlText.Text = $"http://{address.Ip}:{_server.Port}/";
     }
 
-    private void CopyRemoteAddress_Click(object sender, RoutedEventArgs e)
+    private async void CopyRemoteAddress_Click(object sender, RoutedEventArgs e)
     {
         RefreshRemoteAddresses();
         if (RemoteAddressPicker.SelectedItem is not LocalAddress address)
@@ -161,12 +162,17 @@ public partial class MainWindow : Window
             return;
         }
 
+        await RefreshRemoteStatusAsync();
+        var hostAction = RemoteDesktopTools.GetHostAction(_remoteStatus);
+        RemoteGuideActionText.Text = hostAction ?? "";
+        RemoteGuideActionText.Visibility = hostAction is null ? Visibility.Collapsed : Visibility.Visible;
+
         var remoteAddress = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
         try
         {
             Clipboard.SetText(remoteAddress);
             RemoteAddressText.Text = remoteAddress;
-            RemoteCopyStatusText.Text = "已复制。接下来在另一台电脑按下方步骤连接。";
+            RemoteCopyStatusText.Text = "地址已复制。";
             RemoteGuide.Visibility = Visibility.Visible;
             RemoteGuide.BringIntoView();
         }
@@ -207,6 +213,7 @@ public partial class MainWindow : Window
         try
         {
             var status = await RemoteDesktopTools.CheckAsync();
+            _remoteStatus = status;
             _remotePort = status.Port;
             RemoteEditionText.Text = $"Windows 版本：{status.Edition}" + (status.HostSupported == false ? "（不能作为远程桌面被控端）" : "");
             RemoteEnabledText.Text = "远程桌面设置：" + (status.Enabled switch
@@ -217,7 +224,7 @@ public partial class MainWindow : Window
             });
             RemoteListenerText.Text = $"本机端口 {status.Port}：" + (status.Listening ? "有程序响应" : "未检测到监听");
             RemoteOverallStatusText.Text = status.HostSupported == false
-                ? "这台电脑的 Windows 版本不支持被远程桌面连接；仍可用下方入口连接别人的电脑。"
+                ? "这台电脑的 Windows 版本不支持被远程桌面连接；仍可切换到“控制：连接另一台电脑”。"
                 : status.Enabled == false
                     ? "远程桌面未开启。点击下方按钮打开 Windows 设置。"
                     : !status.Listening
@@ -233,6 +240,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            _remoteStatus = null;
             RemoteOverallStatusText.Text = $"检查失败：{ex.Message}";
         }
         finally

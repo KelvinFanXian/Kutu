@@ -45,6 +45,27 @@
             <Setter Property="Foreground" Value="#475569" />
             <Setter Property="Padding" Value="14,12" />
         </Style>
+        <Style x:Key="RemoteTab" TargetType="TabItem">
+            <Setter Property="Foreground" Value="#475569" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder" Background="#E8EEFA" CornerRadius="8" Padding="17,11" Margin="0,0,0,15">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#2463EB" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
@@ -123,7 +144,10 @@
             <ScrollViewer x:Name="RemoteDesktopPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Margin="30,28,30,26">
                     <TextBlock Text="远程桌面" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
-                    <TextBlock Text="检查连接条件、准备发给朋友的地址，也能直接连接另一台电脑。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
+                    <TextBlock Text="先选择连接方向，再完成对应操作。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
+            <TabControl x:Name="RemoteTabs" Background="Transparent" BorderThickness="0" Padding="0">
+                <TabItem Header="被控：让别人连接" Style="{StaticResource RemoteTab}">
+                    <StackPanel>
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <DockPanel LastChildFill="True">
@@ -154,16 +178,17 @@
                     <TextBlock x:Name="RemoteCopyStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
                     <Border x:Name="RemoteGuide" Background="#F2F5FA" CornerRadius="8" Padding="14" Margin="0,12,0,0" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock Text="接下来怎么连接" FontWeight="SemiBold" Foreground="#17294D" />
-                            <TextBlock Text="1. 先在这台电脑的 Windows“设置 → 系统 → 远程桌面”中开启远程桌面。作为被控端需要 Windows 专业版、企业版或教育版。" TextWrapping="Wrap" Foreground="#475569" Margin="0,8,0,0" />
-                            <TextBlock Text="2. 让两台电脑连接同一局域网，并保持这台电脑开机、未休眠。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
-                            <TextBlock Text="3. 在另一台 Windows 电脑按 Win + R，输入 mstsc 并回车；在“计算机”中粘贴刚复制的地址，点击“连接”。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
-                            <TextBlock Text="4. 按 Windows 提示输入这台电脑的账户和密码。如果对方电脑提供“记住我的凭据”，可自行选择保存，下次用同一地址连接更方便。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
+                            <TextBlock x:Name="RemoteGuideActionText" Foreground="#B45309" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8" />
+                            <TextBlock Text="把地址发给同一局域网的朋友；这台电脑保持开机、不休眠。" TextWrapping="Wrap" Foreground="#475569" />
+                            <TextBlock Text="朋友在 Kutu 的“控制：连接另一台电脑”中粘贴地址，点击“连接”，再按 Windows 提示登录。没有 Kutu 也可用系统远程桌面连接。" TextWrapping="Wrap" Foreground="#475569" Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </Border>
-
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="控制：连接另一台电脑" Style="{StaticResource RemoteTab}">
+                    <StackPanel>
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="连接另一台电脑" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
@@ -176,7 +201,9 @@
                     <TextBlock Text="首次连接时，若 Windows 提供“记住我的凭据”，可按需勾选；以后在此输入同一地址即可复用。密码由 Windows 管理，Kutu 不读取或保存。" Foreground="#64748B" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
-
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
