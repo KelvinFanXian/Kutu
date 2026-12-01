@@ -113,7 +113,7 @@ sequenceDiagram
 
 ## 更新 Kutu
 
-窗口底部会在启动时并行检查 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases) 和 [Gitee Releases](https://gitee.com/KelvinFan/kutu/releases)；也可点击“检查更新”。两边有同一新版本时，Kutu 会从两个更新包各试读少量数据，优先选择当前网络下响应更快的来源。点击“下载并更新”后，如果首选来源失败，会自动换另一个来源；下载完成后校验 SHA-256 并重启替换。更新重启期间，正在进行的文件分享会停止，需重新选择文件夹并启动。检查只在启动或点击按钮时发生，不会常驻后台轮询。
+左侧导航底部会在启动时并行检查 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases) 和 [Gitee Releases](https://gitee.com/KelvinFan/kutu/releases)；也可点击“检查更新”。两边有同一新版本时，Kutu 会从两个更新包各试读少量数据，优先选择当前网络下响应更快的来源。点击“下载并更新”后，如果首选来源失败，会自动换另一个来源；下载完成后校验 SHA-256 并重启替换。更新重启期间，正在进行的文件分享会停止，需重新选择文件夹并启动。检查只在启动或点击按钮时发生，不会常驻后台轮询。
 
 ```mermaid
 sequenceDiagram
@@ -192,6 +192,10 @@ node .\tests\web-filter.test.js
 
 输出位于 `publish\win-x64\Kutu.exe`，同时生成可上传 Gitee 的 `Kutu-win-x64.zip` 与 `.sha256` 校验文件。自包含程序无需对方安装 .NET Runtime。首次运行 Windows 可能显示未签名程序提示；正式分发前可再考虑代码签名。
 
+本机使用新版时运行 `./scripts/install-local.ps1`：脚本自动递增补丁版本、生成单文件程序、关闭本项目旧发布目录的进程、清理旧发布目录，并从固定的 `publish\current\Kutu.exe` 启动最新版。仅重装同一版本时传入 `-NoVersionBump`。其他项目中的同名程序不会被处理。
+
+在无交互终端运行安装脚本时可加 `-NoLaunch`，然后在桌面打开生成的 `publish\current\Kutu.exe`。
+
 ## 项目结构
 
 ```text
@@ -200,6 +204,8 @@ Features/FileShare/           第一个功能：局域网文件分享及网页�
 Assets/                       黑色盒子 Logo 源图、应用图片与 Windows 图标
 Features/Updates/             双源 Release 检查、测速、下载校验与更新替换
 scripts/publish.ps1           发布脚本
+scripts/bump-version.ps1      递增版本号
+scripts/install-local.ps1     本机安装并清理本项目旧版
 scripts/publish-gitee-release.ps1  可选的 Gitee Release 镜像脚本
 docs/                         产品要求、架构和验证记录
 PLAN.md                       开发计划与进度

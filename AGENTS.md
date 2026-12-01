@@ -7,6 +7,7 @@
 - 日常开发直接在 `main` 分支进行，不创建功能分支或 PR，除非用户另行要求。
 - 约定 `origin` 为 `https://github.com/KelvinFanXian/Kutu.git`，`gitee` 为 `https://gitee.com/KelvinFan/kutu.git`。新克隆的工作区若缺少其中一个远端，先检查现有配置，再补齐；不要盲目覆盖已有远端。
 - 完成一个可验证的改动后，运行相关构建和测试，更新受影响的文档与 `PLAN.md` 状态。
+- 每次完成用户可见的功能或修复时，自动把 `Kutu.csproj` 的三段版本号递增一次：默认运行 `scripts/bump-version.ps1` 升补丁号；需要提升次版本或主版本时使用 `-Part Minor` / `Major`。同一次改动只递增一次；纯文档改动或同版本重新构建不递增。完成本地安装时使用 `scripts/install-local.ps1`，它默认递增补丁号、发布、清理本项目旧版并启动；若已提前递增，传入 `-NoVersionBump`。在无交互终端运行时加 `-NoLaunch`，再从可见桌面启动程序。
 - 自动提交本次改动并分别推送到 `origin/main`（GitHub）和 `gitee/main`（Gitee），无需每次询问。两个远端必须指向同一个提交；提交信息应简洁说明实际变更。
 - 推送前检查 `git status` 和提交内容，只加入 Kutu 源码及文档；不要提交本地 SDK、构建输出、测试临时文件或敏感信息。
 - 推送前检查两个远端的 `main`。如果已有新提交，先获取并安全整合，再推送；不要强制推送或改写历史。

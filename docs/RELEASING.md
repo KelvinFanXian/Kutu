@@ -2,11 +2,14 @@
 
 当前版本号在 `Kutu.csproj` 的 `<Version>` 中。更新程序会查找两个仓库的最新正式 Release：GitHub 需要 `Kutu-win-x64.exe`，Gitee 需要 `Kutu-win-x64.zip` 和 `Kutu-win-x64.zip.sha256`。两个平台发布相同版本时，程序会测下载连接并优先使用更快的一边。
 
+日常用户可见改动自动递增一次版本号。本地安装运行 `scripts/install-local.ps1`，默认将补丁版本加一，发布到唯一的 `publish\current`，清理本项目的旧发布目录并启动新版；同版本重装用 `-NoVersionBump`。CI 使用 `scripts/publish.ps1`，不会修改版本，保证发布标签与项目版本一致。
+无交互终端安装时可加 `-NoLaunch`，再从桌面打开生成的 EXE。
+
 Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.com/repository/release/create)。自包含 `Kutu.exe` 超过此大小，因此发布脚本会生成只含一个 `Kutu.exe` 的 ZIP 和其 SHA-256 校验文件。脚本会在 ZIP 达到 100 MB 时失败，避免生成无法上传的镜像。
 
 ## 发布步骤
 
-1. 完成测试和文档，修改 `Kutu.csproj` 版本号，例如 `0.2.0`，提交并推送两个仓库的 `main`。
+1. 完成测试和文档，确认 `Kutu.csproj` 已升到目标版本；需要提升次版本时运行 `scripts/bump-version.ps1 -Part Minor`。提交并推送两个仓库的 `main`。
 2. 在准备公开发布该版本时，创建与版本一致的标签，先推送到 Gitee，再推送到 GitHub：
 
    ```powershell
