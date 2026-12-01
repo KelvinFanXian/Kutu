@@ -49,6 +49,9 @@ try
     Check(RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3389) == "192.168.1.23" &&
           RemoteDesktopTools.FormatAddress(IPAddress.Parse("192.168.1.23"), 3390) == "192.168.1.23:3390",
           "默认与自定义端口地址正确");
+    Check(RemoteDesktopTools.BuildRunCommand(IPAddress.Parse("192.168.1.23"), 3389) == "mstsc /v:192.168.1.23" &&
+          RemoteDesktopTools.BuildRunCommand(IPAddress.Parse("192.168.1.23"), 3390) == "mstsc /v:192.168.1.23:3390",
+          "Win + R 连接命令包含当前地址和端口");
     var remoteSettings = Path.Combine(scratch, "settings");
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) is null, "首次无远程连接记录");
     RemoteDesktopTools.SaveLastTarget(remoteSettings, "192.168.1.23:3390");

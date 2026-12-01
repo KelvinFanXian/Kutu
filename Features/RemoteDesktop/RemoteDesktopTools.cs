@@ -55,6 +55,9 @@ internal static class RemoteDesktopTools
     internal static string FormatAddress(IPAddress ip, int port) =>
         port == 3389 ? ip.ToString() : $"{ip}:{port}";
 
+    internal static string BuildRunCommand(IPAddress ip, int port) =>
+        $"mstsc /v:{FormatAddress(ip, port)}";
+
     internal static string? GetHostAction(RemoteDesktopStatus? status)
     {
         if (status is null) return "尚未确认本机远程桌面状态，请查看上方检查结果。";

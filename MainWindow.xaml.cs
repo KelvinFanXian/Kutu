@@ -151,7 +151,7 @@ public partial class MainWindow : Window
             UrlText.Text = $"http://{address.Ip}:{_server.Port}/";
     }
 
-    private async void CopyRemoteAddress_Click(object sender, RoutedEventArgs e)
+    private async void CopyRemoteCommand_Click(object sender, RoutedEventArgs e)
     {
         RefreshRemoteAddresses();
         if (RemoteAddressPicker.SelectedItem is not LocalAddress address)
@@ -166,12 +166,12 @@ public partial class MainWindow : Window
         RemoteGuideActionText.Text = hostAction ?? "";
         RemoteGuideActionText.Visibility = hostAction is null ? Visibility.Collapsed : Visibility.Visible;
 
-        var remoteAddress = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
+        var command = RemoteDesktopTools.BuildRunCommand(address.Ip, _remotePort);
         try
         {
-            Clipboard.SetText(remoteAddress);
-            RemoteAddressText.Text = remoteAddress;
-            RemoteCopyStatusText.Text = "地址已复制。";
+            Clipboard.SetText(command);
+            RemoteAddressText.Text = command;
+            RemoteCopyStatusText.Text = "连接命令已复制。";
             RemoteGuide.Visibility = Visibility.Visible;
             RemoteGuide.BringIntoView();
         }
@@ -185,7 +185,7 @@ public partial class MainWindow : Window
     private void RemoteAddressPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (RemoteAddressPicker.SelectedItem is LocalAddress address)
-            RemoteAddressText.Text = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
+            RemoteAddressText.Text = RemoteDesktopTools.BuildRunCommand(address.Ip, _remotePort);
     }
 
     private void RefreshRemoteAddresses()
@@ -234,7 +234,7 @@ public partial class MainWindow : Window
                 ? new SolidColorBrush(Color.FromRgb(21, 128, 61))
                 : new SolidColorBrush(Color.FromRgb(180, 83, 9));
             if (RemoteAddressPicker.SelectedItem is LocalAddress address)
-                RemoteAddressText.Text = RemoteDesktopTools.FormatAddress(address.Ip, _remotePort);
+                RemoteAddressText.Text = RemoteDesktopTools.BuildRunCommand(address.Ip, _remotePort);
         }
         catch (Exception ex)
         {
