@@ -1,12 +1,12 @@
 # Kutu 架构与安全设计
 
-`Features/FileShare` 包含分享服务与网卡地址检测。WPF 主窗口提供文件分享流程，以及调用同一网卡检测器的远程桌面地址复制引导。远程桌面会话仍由 Windows 自身处理，Kutu 不启动 RDP 服务。后续功能按真实需要演进。
+`Features/FileShare` 包含分享服务与网卡地址检测。WPF 主窗口以左侧导航切换文件分享和远程桌面两个独立页面；后者调用同一网卡检测器复制地址。远程桌面会话仍由 Windows 自身处理，Kutu 不启动 RDP 服务。后续功能按真实需要演进。
 
 ## 组成
 
 - WPF 窗口负责三步引导、文件夹选择、状态反馈和剪贴板。
 - `NetworkAddresses` 在按钮点击时枚举当前已连接网卡的 IPv4 地址，并优先显示带网关的私有网络地址。
-- `ShareServer` 使用 ASP.NET Core Kestrel 监听本机端口，提供目录列表和文件下载。
+- `ShareServer` 使用 ASP.NET Core Kestrel 在 IPv4 上监听本机端口，提供目录列表和文件下载；当前不监听 IPv6。
 
 ## 请求处理
 

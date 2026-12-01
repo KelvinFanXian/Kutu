@@ -4,6 +4,8 @@
 
 Kutu（酷 tool）是面向 Windows 的原生桌面小工具。可以在局域网内分享文件，也能复制本机地址，供另一台电脑通过 Windows 远程桌面连接。后续功能会按实际需求逐步加入。
 
+窗口左侧的导航分别打开“文件分享”和“远程桌面”页面。文件分享目前仅面向可信任的局域网；IPv6 外网访问尚未开放。
+
 代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新会检查两边已发布的更新包。
 
 从 GitHub 克隆后，添加第二个远端并分别推送：

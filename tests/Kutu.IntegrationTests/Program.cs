@@ -179,6 +179,25 @@ try
     Check(githubOnly is { Mirrors.Count: 1 } && githubOnly.PreferredSource == "GitHub",
         "Gitee 不可用时仍可发现 GitHub 更新");
 
+    var ipv4Reservation = new TcpListener(IPAddress.Loopback, 0);
+    ipv4Reservation.Start();
+    var ipv4Port = ((IPEndPoint)ipv4Reservation.LocalEndpoint).Port;
+    ipv4Reservation.Stop();
+    using (var ipv4OnlyServer = new ShareServer(shared, ipv4Port))
+    {
+        await ipv4OnlyServer.StartAsync();
+        using var ipv4Client = new HttpClient(new HttpClientHandler { UseProxy = false })
+        { BaseAddress = new Uri($"http://127.0.0.1:{ipv4Port}/") };
+        Check((await ipv4Client.GetAsync("/")).StatusCode == HttpStatusCode.OK,
+            "局域网 IPv4 分享仍可访问");
+        using var ipv6Probe = new TcpClient(AddressFamily.InterNetworkV6);
+        var ipv6Accepted = false;
+        try { await ipv6Probe.ConnectAsync(IPAddress.IPv6Loopback, ipv4Port); ipv6Accepted = true; }
+        catch (SocketException) { }
+        Check(!ipv6Accepted, "文件分享不监听 IPv6 地址");
+        await ipv4OnlyServer.StopAsync();
+    }
+
     await server.StopAsync();
     Console.WriteLine("PASS: all integration checks");
 }

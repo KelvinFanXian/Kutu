@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -35,7 +36,7 @@ internal sealed class ShareServer : IDisposable
         builder.WebHost.ConfigureKestrel(options =>
         {
             if (_loopbackOnly) options.ListenLocalhost(Port);
-            else options.ListenAnyIP(Port);
+            else options.Listen(IPAddress.Any, Port);
             options.Limits.MaxRequestBodySize = MaxUploadBytes;
         });
         var app = builder.Build();

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -24,6 +25,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ShowPage(remoteDesktop: false);
         Closed += (_, _) => _server?.Dispose();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
         Loaded += async (_, _) =>
@@ -31,6 +33,20 @@ public partial class MainWindow : Window
             RefreshRemoteAddresses();
             await CheckForUpdateAsync(silent: true);
         };
+    }
+
+    private void FileShareNav_Click(object sender, RoutedEventArgs e) => ShowPage(remoteDesktop: false);
+
+    private void RemoteDesktopNav_Click(object sender, RoutedEventArgs e) => ShowPage(remoteDesktop: true);
+
+    private void ShowPage(bool remoteDesktop)
+    {
+        FileSharePage.Visibility = remoteDesktop ? Visibility.Collapsed : Visibility.Visible;
+        RemoteDesktopPage.Visibility = remoteDesktop ? Visibility.Visible : Visibility.Collapsed;
+        FileShareNavButton.Background = remoteDesktop ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(232, 238, 250));
+        RemoteDesktopNavButton.Background = remoteDesktop ? new SolidColorBrush(Color.FromRgb(232, 238, 250)) : Brushes.Transparent;
+        FileShareNavButton.Foreground = remoteDesktop ? new SolidColorBrush(Color.FromRgb(71, 85, 105)) : new SolidColorBrush(Color.FromRgb(35, 66, 117));
+        RemoteDesktopNavButton.Foreground = remoteDesktop ? new SolidColorBrush(Color.FromRgb(35, 66, 117)) : new SolidColorBrush(Color.FromRgb(71, 85, 105));
     }
 
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)
