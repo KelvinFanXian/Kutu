@@ -179,7 +179,7 @@ sequenceDiagram
 
 ## 更新 Kutu
 
-左侧导航底部会在启动时并行检查 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases) 和 [Gitee Releases](https://gitee.com/KelvinFan/kutu/releases)；也可点击“检查更新”。两边有同一新版本时，Kutu 会从两个更新包各试读少量数据，优先选择当前网络下响应更快的来源。点击“下载并更新”后，如果首选来源失败，会自动换另一个来源；下载完成后校验 SHA-256 并重启替换。更新重启期间，正在进行的文件分享会停止，需重新选择文件夹并启动。检查只在启动或点击按钮时发生，不会常驻后台轮询。
+左侧导航底部会在启动时并行检查 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases) 和 [Gitee Releases](https://gitee.com/KelvinFan/kutu/releases)；也可点击“检查更新”。两边有同一新版本时直接优先从 Gitee 下载，不再做额外测速。Gitee 尚无该版本或下载失败时使用 GitHub；下载完成后校验 SHA-256 并重启替换。更新重启期间，正在进行的文件分享会停止，需重新选择文件夹并启动。检查只在启动或点击按钮时发生，不会常驻后台轮询。
 
 ```mermaid
 sequenceDiagram
@@ -193,17 +193,15 @@ sequenceDiagram
         App->>GitHub: 查询最新正式版本及 EXE 摘要
         App->>Gitee: 查询最新正式版本及 ZIP 校验文件
     end
-    App->>GitHub: 试读同版本更新包
-    App->>Gitee: 试读同版本更新包
     App-->>Owner: 有新版本时显示更新按钮
     Owner->>App: 点击下载并更新
-    alt GitHub 当前更快
-        App->>GitHub: 流式下载 EXE
-    else Gitee 当前更快
+    alt Gitee 有同一最新版本
         App->>Gitee: 流式下载 ZIP
+    else 只有 GitHub 有最新版本
+        App->>GitHub: 流式下载 ZIP 或 EXE
     end
-    opt 首选下载失败
-        App->>App: 切换到同版本的另一来源
+    opt Gitee 下载失败
+        App->>GitHub: 下载同版本更新包
     end
     App->>App: 校验大小和 SHA-256
     App->>Helper: 启动校验过的新版程序
@@ -212,7 +210,7 @@ sequenceDiagram
     Helper->>App: 启动新版 Kutu
 ```
 
-推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release；只有发布成功后，旧版的“检查更新”才会发现该版本。已发布的 v0.1.7 可按 v0.1.5 版本号发现，ZIP 已真实下载、解包并校验。新版本优先使用体积较小的 ZIP，并在网络中断时重试。Gitee 国内镜像只保留最新版，自动发布需要仓库配置 `GITEE_TOKEN`；未配置时仍可从 GitHub 更新。发布流程见[发布说明](docs/RELEASING.md)。
+推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release；只有发布成功后，旧版的“检查更新”才会发现该版本。v0.1.8 已在 GitHub 和 Gitee 发布，Gitee 只保留最新版；其 ZIP 已从国内地址真实下载、解包并校验。新版本优先使用体积较小的 ZIP，并在网络中断时重试。未来自动发布到 Gitee 需要仓库配置 `GITEE_TOKEN`；未配置时仍可从 GitHub 更新。发布流程见[发布说明](docs/RELEASING.md)。
 
 ## 开机自启
 
@@ -272,7 +270,7 @@ node .\tests\web-filter.test.js
 App.xaml / MainWindow.xaml    Windows 原生桌面界面
 Features/FileShare/           第一个功能：局域网文件分享及网页资源
 Assets/                       黑色盒子 Logo 源图、应用图片与 Windows 图标
-Features/Updates/             双源 Release 检查、测速、下载校验与更新替换
+Features/Updates/             双源 Release 检查、Gitee 优先、下载校验与更新替换
 scripts/publish.ps1           发布脚本
 scripts/bump-version.ps1      递增版本号
 scripts/install-local.ps1     本机安装并清理本项目旧版

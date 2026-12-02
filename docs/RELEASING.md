@@ -1,6 +1,6 @@
 # 发布 Kutu
 
-版本号以 `Kutu.csproj` 的 `<Version>` 为准。`main` 推送新版本后，GitHub Actions 自动测试、构建并创建同版本 Release；已有 Release 不重复创建。应用更新先比较版本，再下载可校验的更新包。GitHub 优先提供较小的 `Kutu-win-x64.zip`，也保留 EXE；Gitee 镜像使用 ZIP 与 `.sha256` 文件。两个平台都有同版本时，应用测连接速度并从可用的一边下载。
+版本号以 `Kutu.csproj` 的 `<Version>` 为准。`main` 推送新版本后，GitHub Actions 自动测试、构建并创建同版本 Release；已有 Release 不重复创建。应用更新先比较版本，再下载可校验的更新包。GitHub 优先提供较小的 `Kutu-win-x64.zip`，也保留 EXE；Gitee 镜像使用 ZIP 与 `.sha256` 文件。两个平台都有同版本时，应用直接优先从 Gitee 下载，失败时回退 GitHub。
 
 本地安装用 `scripts/install-local.ps1`，默认加一个补丁版本并替换 `publish\current`；同版本重新安装传 `-NoVersionBump`。无交互终端加 `-NoLaunch`，随后从桌面启动 EXE。CI 使用 `scripts/publish.ps1`，不会改变版本。
 
@@ -17,4 +17,4 @@ Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.
 
 ## 当前验证
 
-`v0.1.6` 和 `v0.1.7` 已在 GitHub 正式发布。按 `v0.1.5` 版本号运行真实更新检查，能发现最新版本；v0.1.6 EXE、v0.1.7 ZIP 的完整下载和 SHA-256 校验均已通过。v0.1.7 已手动镜像到 Gitee，并通过真实接口发现；v0.1.8 完成发布后替换它，只保留最新版。旧版如果下载中断，可重试；新版本优先使用较小 ZIP，并对每个来源重试一次。
+`v0.1.8` 已在 GitHub 和 Gitee 正式发布；Gitee 只保留这个最新版。按 `v0.1.5` 版本号运行真实更新检查，能发现两个来源的最新版本。GitHub 的 v0.1.6 EXE、v0.1.7 ZIP 以及 Gitee 的 v0.1.8 ZIP 均通过真实下载、解包及 SHA-256 校验。未来版本的自动 Gitee 镜像仍需在 GitHub Actions 配置 `GITEE_TOKEN` Secret。

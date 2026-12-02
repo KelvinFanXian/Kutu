@@ -266,18 +266,15 @@ try
     var dualUpdater = new ReleaseUpdater(dualClient);
     var choice = await dualUpdater.CheckAsync(new Version(0, 1, 0));
     Check(choice is { Mirrors.Count: 2 } && choice.PreferredSource == "Gitee",
-        "两处同版本更新包中优先选择连接更快的 Gitee");
+        "两处同版本更新包中直接优先选择 Gitee");
     var mirrorExe = await dualUpdater.DownloadBestAsync(choice!, destinationDirectory: updateFolder);
     Check(File.ReadAllText(mirrorExe) == "mirrored version", "校验并解包 Gitee ZIP 更新包");
     using var fallbackClient = new HttpClient(new DualSourceHandler(zipBytes, failGiteeDownload: true));
     var fallbackUpdater = new ReleaseUpdater(fallbackClient);
     var fallbackChoice = await fallbackUpdater.CheckAsync(new Version(0, 1, 0));
-    Check(fallbackChoice?.PreferredSource == "Gitee", "故障源在测速阶段仍可被选中");
+    Check(fallbackChoice?.PreferredSource == "Gitee", "Gitee 可发现时仍为首选来源");
     var fallbackExe = await fallbackUpdater.DownloadBestAsync(fallbackChoice!, destinationDirectory: updateFolder);
     Check(File.ReadAllText(fallbackExe) == "test", "首选源下载失败后自动回退 GitHub");
-    using var slowerGiteeClient = new HttpClient(new DualSourceHandler(zipBytes, slowGiteeProbe: true));
-    var githubFirst = await new ReleaseUpdater(slowerGiteeClient).CheckAsync(new Version(0, 1, 0));
-    Check(githubFirst?.PreferredSource == "GitHub", "GitHub 连接更快时优先使用 GitHub");
     using var offlineGiteeClient = new HttpClient(new DualSourceHandler(zipBytes, failGiteeMetadata: true));
     var githubOnly = await new ReleaseUpdater(offlineGiteeClient).CheckAsync(new Version(0, 1, 0));
     Check(githubOnly is { Mirrors.Count: 1 } && githubOnly.PreferredSource == "GitHub",
@@ -313,6 +310,14 @@ try
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_TEST") == "1")
             Check(liveUpdate.Mirrors.Any(mirror => mirror.Source == "Gitee" && mirror.IsZip),
                 "最新更新包可从 Gitee 发现");
+        if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_DOWNLOAD") == "1")
+        {
+            var giteeMirror = liveUpdate.Mirrors.Single(mirror => mirror.Source == "Gitee");
+            var giteeExe = await new ReleaseUpdater(liveClient).DownloadAsync(giteeMirror,
+                destinationDirectory: Path.Combine(scratch, "live-gitee-update"));
+            Check(new FileInfo(giteeExe).Length > 100_000_000,
+                "Gitee 更新包真实下载、解包并通过 SHA-256 校验");
+        }
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_UPDATE_DOWNLOAD") == "1")
         {
             var downloaded = await new ReleaseUpdater(liveClient).DownloadBestAsync(liveUpdate!,
@@ -355,7 +360,7 @@ sealed class FixedResponseHandler(byte[] bytes) : HttpMessageHandler
 }
 
 sealed class DualSourceHandler(byte[] zipBytes, bool failGiteeDownload = false,
-    bool slowGiteeProbe = false, bool failGiteeMetadata = false) : HttpMessageHandler
+    bool failGiteeMetadata = false) : HttpMessageHandler
 {
     private const string GithubUrl = "https://github.com/KelvinFanXian/Kutu/releases/download/v0.2.0/Kutu-win-x64.exe";
     private const string GiteeUrl = "https://gitee.com/KelvinFan/kutu/releases/download/v0.2.0/Kutu-win-x64.zip";
@@ -386,7 +391,6 @@ sealed class DualSourceHandler(byte[] zipBytes, bool failGiteeDownload = false,
         if (url == ChecksumUrl) return Bytes(shaFile);
         if (url == GiteeUrl)
         {
-            if (slowGiteeProbe && request.Headers.Range is not null) await Task.Delay(160, cancellationToken);
             return failGiteeDownload && request.Headers.Range is null
                 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
                 : Bytes(zipBytes);

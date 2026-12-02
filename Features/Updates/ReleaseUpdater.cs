@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -41,9 +40,7 @@ internal sealed class ReleaseUpdater(HttpClient client)
         var newest = candidates.OrderByDescending(x => x.Version).First().Version;
         var sameVersion = candidates.Where(x => x.Version == newest).ToArray();
         if (sameVersion.Length == 1) return new UpdateChoice(newest, sameVersion);
-        var probes = await Task.WhenAll(sameVersion.Select(x => ProbeAsync(x, cancellationToken)));
-        return new UpdateChoice(newest, sameVersion.Zip(probes)
-            .OrderBy(x => x.Second).Select(x => x.First).ToArray());
+        return new UpdateChoice(newest, sameVersion.OrderByDescending(x => x.Source == "Gitee").ToArray());
     }
 
     private static async Task<(AvailableUpdate? Update, Exception? Error)> TryCheckAsync(
@@ -170,32 +167,6 @@ internal sealed class ReleaseUpdater(HttpClient client)
     }
 
     private static bool IsSha256(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
-
-    private async Task<double> ProbeAsync(AvailableUpdate update, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(6));
-            using var request = new HttpRequestMessage(HttpMethod.Get, update.DownloadUrl);
-            request.Headers.Range = new RangeHeaderValue(0, 65535);
-            var watch = Stopwatch.StartNew();
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            var buffer = new byte[65536];
-            var read = 0;
-            while (read < buffer.Length)
-            {
-                var count = await stream.ReadAsync(buffer.AsMemory(read), timeout.Token);
-                if (count == 0) break;
-                read += count;
-            }
-            return read > 0 ? watch.Elapsed.TotalMilliseconds : double.PositiveInfinity;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch { return double.PositiveInfinity; }
-    }
 
     internal async Task<string> DownloadBestAsync(UpdateChoice choice, Action<string>? sourceChanged = null,
         IProgress<int>? progress = null, CancellationToken cancellationToken = default, string? destinationDirectory = null)
