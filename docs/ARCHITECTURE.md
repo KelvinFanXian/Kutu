@@ -62,7 +62,7 @@ flowchart TD
 
 ## 更新流程
 
-`Features/Updates` 在窗口打开时并行查询 GitHub 与 Gitee 的最新正式 Release；用户也可手动检查。GitHub 优先使用较小的 `Kutu-win-x64.zip` 与 Release 摘要，缺少合格 ZIP 时回退 EXE；Gitee 使用小于 100 MB 的 ZIP 及同一 Release 中的 `.sha256` 文件。只考虑高于当前版本的完整更新包；若两边版本不同，先选更高版本。同版本时对实际下载地址各试读最多 64 KB，按耗时排序。每个来源下载失败后重试一次，再尝试另一来源。
+`Features/Updates` 在窗口打开时并行查询 GitHub 与 Gitee 的最新正式 Release；用户也可手动检查。GitHub 优先使用较小的 `Kutu-win-x64.zip` 与 Release 摘要，缺少合格 ZIP 时回退 EXE；Gitee 从 Release 的附件接口取得文件大小，再读取 ZIP 和同一 Release 中的 `.sha256` 文件。只考虑高于当前版本的完整更新包；若两边版本不同，先选更高版本。同版本时对实际下载地址各试读最多 64 KB，按耗时排序。每个来源下载失败后重试一次，再尝试另一来源。
 
 下载流式写入用户本地更新目录，限制文件大小，并校验元数据中的大小与 SHA-256。Gitee ZIP 只允许包含一个名为 `Kutu.exe` 的文件，校验后再解包。随后临时运行新版程序作为短时更新助手，等待旧版退出，替换目标 `Kutu.exe`，保留一个 `Kutu.previous.exe` 备份并启动新版。更新助手不在后台常驻。版本查询、校验文件与测速都有短超时；完整下载允许更长时间。
 

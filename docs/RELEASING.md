@@ -10,11 +10,11 @@ Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.
 
 1. 完成功能、测试和文档，递增版本并分别推送 GitHub 与 Gitee 的 `main`。
 2. GitHub Actions 自动创建 `v<版本>` Release，上传 EXE、ZIP 和 `.sha256`。检查 [发布任务](https://github.com/KelvinFanXian/Kutu/actions/workflows/release.yml) 成功、[Release](https://github.com/KelvinFanXian/Kutu/releases) 附件齐全。
-3. 若 GitHub 仓库配置了 `GITEE_TOKEN` Actions Secret，工作流也会把 ZIP 和校验文件发布到 Gitee。使用具有 Kutu 仓库发布权限的 Gitee 私人令牌；不要提交令牌或在聊天中粘贴。
+3. 若 GitHub 仓库配置了 `GITEE_TOKEN` Actions Secret，工作流也会把 ZIP 和校验文件发布到 Gitee，并在验证新附件完整后删除较旧的 Gitee Release，只保留最新版。使用具有 Kutu 仓库发布权限的 Gitee 私人令牌；不要提交令牌或在聊天中粘贴。
 4. 从旧版 Kutu 点击“检查更新”，确认能发现、下载、校验并重启到新版。
 
-首次配置 `GITEE_TOKEN` 之前生成的版本，可在 GitHub Actions 手动运行 **Windows release**，将 `release_tag` 填为对应标签（例如 `v0.1.6`）。工作流会从已有 GitHub Release 下载 ZIP 和校验文件，再创建 Gitee 镜像，无需重新创建 GitHub Release。
+首次配置 `GITEE_TOKEN` 之前生成的**最新版**，可在 GitHub Actions 手动运行 **Windows release**，将 `release_tag` 填为对应标签。工作流会从已有 GitHub Release 下载 ZIP 和校验文件，再创建 Gitee 镜像；传入比当前 Gitee Release 更旧的版本时会跳过。
 
 ## 当前验证
 
-`v0.1.6` 和 `v0.1.7` 已在 GitHub 正式发布。按 `v0.1.5` 版本号运行真实更新检查，能发现最新版本；v0.1.6 EXE、v0.1.7 ZIP 的完整下载和 SHA-256 校验均已通过。Gitee Release 目前尚无镜像，需配置 `GITEE_TOKEN` 后补发。旧版如果下载中断，可重试；新版本优先使用较小 ZIP，并对每个来源重试一次。
+`v0.1.6` 和 `v0.1.7` 已在 GitHub 正式发布。按 `v0.1.5` 版本号运行真实更新检查，能发现最新版本；v0.1.6 EXE、v0.1.7 ZIP 的完整下载和 SHA-256 校验均已通过。v0.1.7 已手动镜像到 Gitee，并通过真实接口发现；v0.1.8 完成发布后替换它，只保留最新版。旧版如果下载中断，可重试；新版本优先使用较小 ZIP，并对每个来源重试一次。

@@ -16,7 +16,10 @@
 - [x] v0.1.7 本机发布并启动；HKCU 登录启动项指向 `publish/current/Kutu.exe`。
 - [x] `main` 推送触发 v0.1.7 自动 Release；GitHub Actions 成功，EXE、ZIP、校验文件共三个附件。
 - [x] 以 v0.1.5 检查最新版本，真实下载 v0.1.7 ZIP、解包并校验 SHA-256。
-- [ ] Gitee 镜像因缺少发布 API 令牌待补发。
+- [x] v0.1.7 ZIP 与校验文件从 GitHub 原始附件下载并校验后，上传 Gitee；真实 API 可发现该国内更新源。
+- [x] Gitee 镜像脚本复核已有附件并清理 v0.1.6 旧 Release，当前只保留 v0.1.7。
+- [ ] v0.1.8 发布后验证 Gitee 最新版附件、下载和自动清理旧版。
+- [x] v0.1.8 本机发布安装并启动；开机自启继续指向 `publish/current/Kutu.exe`。
 - [ ] 旧版下载、校验、替换和重启的真实跨版本操作。
 
 ## 剪贴板历史与共享词条（0.1.6）

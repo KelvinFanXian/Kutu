@@ -310,6 +310,9 @@ try
             "v0.1.5 可发现最新已发布的更新包");
         Check(liveUpdate!.Mirrors.Any(mirror => mirror.Source == "GitHub" && mirror.IsZip),
             "最新 GitHub 更新包优先使用 ZIP");
+        if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_TEST") == "1")
+            Check(liveUpdate.Mirrors.Any(mirror => mirror.Source == "Gitee" && mirror.IsZip),
+                "最新更新包可从 Gitee 发现");
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_UPDATE_DOWNLOAD") == "1")
         {
             var downloaded = await new ReleaseUpdater(liveClient).DownloadBestAsync(liveUpdate!,
@@ -370,7 +373,10 @@ sealed class DualSourceHandler(byte[] zipBytes, bool failGiteeDownload = false,
         if (url.EndsWith("releases/latest", StringComparison.Ordinal))
         {
             if (failGiteeMetadata) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-            return Json(new { id = 42, tag_name = "v0.2.0" });
+            return Json(new { id = 42, tag_name = "v0.2.0", assets = new[] {
+                new { name = "Kutu-win-x64.zip", browser_download_url = GiteeUrl },
+                new { name = "Kutu-win-x64.zip.sha256", browser_download_url = ChecksumUrl }
+            } });
         }
         if (url.EndsWith("/releases/42/attach_files", StringComparison.Ordinal))
             return Json(new[] {

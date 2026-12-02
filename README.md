@@ -212,7 +212,7 @@ sequenceDiagram
     Helper->>App: 启动新版 Kutu
 ```
 
-推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release；只有发布成功后，旧版的“检查更新”才会发现该版本。已发布的 v0.1.7 可按 v0.1.5 版本号发现，ZIP 已真实下载、解包并校验。新版本优先使用体积较小的 ZIP，并在网络中断时重试。Gitee 镜像需要仓库配置 `GITEE_TOKEN`，未配置时仍可从 GitHub 更新。发布流程见[发布说明](docs/RELEASING.md)。
+推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release；只有发布成功后，旧版的“检查更新”才会发现该版本。已发布的 v0.1.7 可按 v0.1.5 版本号发现，ZIP 已真实下载、解包并校验。新版本优先使用体积较小的 ZIP，并在网络中断时重试。Gitee 国内镜像只保留最新版，自动发布需要仓库配置 `GITEE_TOKEN`；未配置时仍可从 GitHub 更新。发布流程见[发布说明](docs/RELEASING.md)。
 
 ## 开机自启
 

@@ -65,7 +65,8 @@ internal sealed class ReleaseUpdater(HttpClient client)
         using var json = await ReadJsonAsync(GiteeLatest, cancellationToken);
         if (json is null || !ReadVersion(json.RootElement, currentVersion, out var version)) return null;
         var assets = GetAssets(json.RootElement);
-        if (assets.Length == 0 && json.RootElement.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number)
+        // Gitee's release response lists asset names and URLs, but the size lives in attach_files.
+        if (json.RootElement.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number)
         {
             var uri = new Uri($"https://gitee.com/api/v5/repos/KelvinFan/kutu/releases/{id.GetInt64()}/attach_files");
             using var attachments = await ReadJsonAsync(uri, cancellationToken);
