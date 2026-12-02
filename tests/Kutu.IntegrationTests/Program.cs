@@ -69,10 +69,39 @@ try
     history.SetEnabled(true);
     Check(history.Record("第一条") && !history.Record("第一条") && history.Record("第二条") &&
           history.Search("第一").Single().Text == "第一条", "剪贴板纯文本去重与搜索");
+    await history.FlushAsync();
     var reopenedHistory = new ClipboardHistoryStore(historyPath);
     Check(reopenedHistory.Enabled && reopenedHistory.Count == 2, "剪贴板历史和开关持久保存");
     reopenedHistory.Clear();
+    await reopenedHistory.FlushAsync();
     Check(new ClipboardHistoryStore(historyPath).Count == 0, "清空剪贴板历史");
+    var largeHistoryPath = Path.Combine(scratch, "clipboard-large.json");
+    var largeHistory = new ClipboardHistoryStore(largeHistoryPath, totalTextLimit: 300_000);
+    largeHistory.SetEnabled(true);
+    var firstLarge = "第一段" + new string('文', 200_000);
+    var secondLarge = "第二段" + new string('字', 200_000);
+    Check(largeHistory.Record(firstLarge) && largeHistory.Record(secondLarge) &&
+          largeHistory.Count == 1 && largeHistory.Search("第二段").Single().Text == secondLarge,
+          "大段文字按总量淘汰旧记录并可搜索完整内容");
+    Check(!largeHistory.Record(new string('超', ClipboardHistoryStore.MaxTextLength + 1)),
+          "超过单条上限的文字不加入历史");
+    await largeHistory.FlushAsync();
+    Check(new ClipboardHistoryStore(largeHistoryPath, totalTextLimit: 300_000).Search("第二段").Single().Text == secondLarge,
+          "大段文字合并写入后可完整恢复");
+    Check(new FileInfo(largeHistoryPath).Length < 900_000,
+          "中文大段文字以紧凑 UTF-8 保存，不产生六倍转义体积");
+    for (var i = 0; i < 100; i++) largeHistory.Record($"快速复制{i}");
+    largeHistory.Clear();
+    largeHistory.Record("最终保留的内容");
+    await largeHistory.FlushAsync();
+    Check(new ClipboardHistoryStore(largeHistoryPath, totalTextLimit: 300_000).Search(null).Single().Text == "最终保留的内容",
+          "频繁复制与清空后只持久化最终历史");
+    var finalEntry = largeHistory.Search(null).Single();
+    Check(largeHistory.Remove(finalEntry.Id) && largeHistory.Count == 0 && !largeHistory.Remove(finalEntry.Id),
+          "可删除单条剪贴历史，重复删除不影响数据");
+    await largeHistory.FlushAsync();
+    Check(new ClipboardHistoryStore(largeHistoryPath, totalTextLimit: 300_000).Count == 0,
+          "单条删除在重启后保持生效");
 
     var snippetPath = Path.Combine(scratch, "shared-snippets.json");
     var snippetStore = new SharedSnippetStore(snippetPath, capacity: 3);

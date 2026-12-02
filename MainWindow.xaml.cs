@@ -207,6 +207,7 @@ public partial class MainWindow : Window
         var addresses = NetworkAddresses.GetCurrent();
         RemoteAddressPicker.ItemsSource = addresses;
         RemoteAddressPicker.SelectedItem = addresses.FirstOrDefault(x => Equals(x.Ip, previous)) ?? addresses.FirstOrDefault();
+        RemoteAddressPicker.Visibility = addresses.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (addresses.Count == 0) RemoteAddressText.Text = "没有检测到可用的局域网地址";
         RemoteAddressStateText.Text = addresses.Count == 0
             ? "局域网地址：未找到；请连接 Wi-Fi 或网线。"
@@ -274,6 +275,13 @@ public partial class MainWindow : Window
         ConnectRemote_Click(sender, e);
     }
 
+    private void RemoteTargetInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ConnectRemoteButton is null) return;
+        ConnectRemoteButton.IsEnabled = !string.IsNullOrWhiteSpace(RemoteTargetInput.Text);
+        if (RemoteClientStatusText is not null) RemoteClientStatusText.Text = "";
+    }
+
     private void ConnectRemote_Click(object sender, RoutedEventArgs e)
     {
         var target = RemoteDesktopTools.NormalizeTarget(RemoteTargetInput.Text);
@@ -301,6 +309,7 @@ public partial class MainWindow : Window
         var addresses = NetworkAddresses.GetCurrent();
         AddressPicker.ItemsSource = addresses;
         AddressPicker.SelectedItem = addresses.FirstOrDefault(x => Equals(x.Ip, previous)) ?? addresses.FirstOrDefault();
+        AddressPicker.Visibility = _server is not null && addresses.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (addresses.Count == 0) UrlText.Text = "没有检测到可用的局域网地址";
     }
 
@@ -312,6 +321,7 @@ public partial class MainWindow : Window
         StopButton.IsEnabled = !busy && _server is not null;
         CopyButton.IsEnabled = !busy && _server is not null;
         AddressPicker.IsEnabled = !busy && _server is not null;
+        AddressPicker.Visibility = _server is not null && AddressPicker.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static Version GetCurrentVersion() => typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0);

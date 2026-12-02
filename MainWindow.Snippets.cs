@@ -101,6 +101,7 @@ public partial class MainWindow
         var addresses = NetworkAddresses.GetCurrent();
         SnippetAddressPicker.ItemsSource = addresses;
         SnippetAddressPicker.SelectedItem = addresses.FirstOrDefault(x => Equals(x.Ip, previous)) ?? addresses.FirstOrDefault();
+        SnippetAddressPicker.Visibility = addresses.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (addresses.Count == 0) SnippetUrlText.Text = "没有检测到可用的局域网地址";
     }
 
@@ -111,5 +112,7 @@ public partial class MainWindow
         StopSnippetsButton.IsEnabled = !busy && _snippetServer is not null;
         CopySnippetAddressButton.IsEnabled = !busy && _snippetServer is not null;
         SnippetAddressPicker.IsEnabled = !busy && _snippetServer is not null;
+        SnippetAddressPicker.Visibility = _snippetServer is not null && SnippetAddressPicker.Items.Count > 1
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 }

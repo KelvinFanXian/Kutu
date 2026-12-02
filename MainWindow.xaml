@@ -152,7 +152,7 @@
                 <StackPanel>
                     <TextBlock Text="③ 获取并发送访问地址" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
                     <TextBlock Text="每次点击都会重新检测本机地址并复制到剪贴板。然后把地址发给同一 Wi-Fi 或局域网中的朋友。" TextWrapping="Wrap" Foreground="#64748B" Margin="0,7,0,15" />
-                    <ComboBox x:Name="AddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="AddressPicker_SelectionChanged" Margin="0,0,0,10" />
+                    <ComboBox x:Name="AddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="AddressPicker_SelectionChanged" Margin="0,0,0,10" Visibility="Collapsed" />
                     <DockPanel LastChildFill="True">
                         <Button x:Name="CopyButton" Content="获取并复制访问地址" Click="CopyAddress_Click" IsEnabled="False" DockPanel.Dock="Right" Margin="12,0,0,0" />
                         <Border Background="#F2F5FA" CornerRadius="8" Padding="14,11">
@@ -193,7 +193,7 @@
                 <StackPanel>
                     <TextBlock Text="把连接命令发给朋友" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
                     <TextBlock Text="复制命令，朋友可在 Windows 上按 Win + R 直接运行。无需先启动文件分享。" TextWrapping="Wrap" Foreground="#64748B" Margin="0,7,0,15" />
-                    <ComboBox x:Name="RemoteAddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="RemoteAddressPicker_SelectionChanged" Margin="0,0,0,10" />
+                    <ComboBox x:Name="RemoteAddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="RemoteAddressPicker_SelectionChanged" Margin="0,0,0,10" Visibility="Collapsed" />
                     <DockPanel LastChildFill="True">
                         <Button x:Name="CopyRemoteButton" Content="复制连接命令" Click="CopyRemoteCommand_Click" DockPanel.Dock="Right" Margin="12,0,0,0" />
                         <Border Background="#F2F5FA" CornerRadius="8" Padding="14,11">
@@ -219,8 +219,9 @@
                     <TextBlock Text="连接另一台电脑" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
                     <TextBlock Text="填入收到的 IP 或电脑名，直接打开系统远程桌面连接。Kutu 会记住上次连接的地址。" TextWrapping="Wrap" Foreground="#64748B" Margin="0,7,0,15" />
                     <DockPanel LastChildFill="True">
-                        <Button Content="连接" Click="ConnectRemote_Click" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="90" />
-                        <TextBox x:Name="RemoteTargetInput" Height="42" VerticalContentAlignment="Center" Padding="12,0" FontSize="14" KeyDown="RemoteTargetInput_KeyDown" ToolTip="输入 IPv4 地址或电脑名；非默认端口可写成 地址:端口" />
+                        <Button x:Name="ConnectRemoteButton" Content="连接" Click="ConnectRemote_Click" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="90" IsEnabled="False" />
+                        <TextBlock Text="对方地址" DockPanel.Dock="Left" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBox x:Name="RemoteTargetInput" Height="42" VerticalContentAlignment="Center" Padding="12,0" FontSize="14" KeyDown="RemoteTargetInput_KeyDown" TextChanged="RemoteTargetInput_TextChanged" ToolTip="输入 IPv4 地址或电脑名；非默认端口可写成 地址:端口" />
                     </DockPanel>
                     <TextBlock x:Name="RemoteClientStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
                     <TextBlock Text="首次连接时，若 Windows 提供“记住我的凭据”，可按需勾选；以后在此输入同一地址即可复用。密码由 Windows 管理，Kutu 不读取或保存。" Foreground="#64748B" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
@@ -235,11 +236,11 @@
             <ScrollViewer x:Name="ClipboardHistoryPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Margin="30,28,30,26">
                     <TextBlock Text="剪贴历史" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
-                    <TextBlock Text="找回复制过的文字，搜索后点一下即可再次复制。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
+                    <TextBlock Text="搜索并选中左侧记录，在右侧预览；按 Enter 或点击“复制全文”即可再次使用。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" TextWrapping="Wrap" />
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="ClipboardEnabledCheckBox" Content="记录纯文本剪贴板历史" FontSize="16" FontWeight="SemiBold" Foreground="#17294D" Checked="ClipboardEnabled_Changed" Unchecked="ClipboardEnabled_Changed" />
-                            <TextBlock Text="仅在 Kutu 运行期间记录。首次默认关闭；最多保留 1000 条、90 天。图片和文件列表不会记录。" Foreground="#64748B" Margin="0,9,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="运行时记录纯文本，首次默认关闭。最多 1000 条、90 天；单条 100 万字，总量 800 万字。" Foreground="#64748B" Margin="0,8,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="ClipboardHotkeyText" Foreground="#64748B" Margin="0,9,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
@@ -247,24 +248,72 @@
                         <StackPanel>
                             <DockPanel LastChildFill="True" Margin="0,0,0,10">
                                 <Button Content="清空历史" Click="ClearClipboardHistory_Click" Style="{StaticResource SecondaryButton}" DockPanel.Dock="Right" Margin="12,0,0,0" />
+                                <TextBlock Text="搜索" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="#475569" Margin="0,0,9,0" />
                                 <TextBox x:Name="ClipboardSearchBox" Height="42" Padding="12,0" VerticalContentAlignment="Center" FontSize="14" TextChanged="ClipboardSearch_Changed" ToolTip="搜索剪贴板历史文字" />
                             </DockPanel>
                             <TextBlock x:Name="ClipboardCountText" Foreground="#64748B" FontSize="12" Margin="0,0,0,10" />
-                            <ListBox x:Name="ClipboardRows" Height="390" BorderThickness="0" Background="Transparent" ScrollViewer.CanContentScroll="True" VirtualizingStackPanel.IsVirtualizing="True">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border BorderBrush="#E7EDF6" BorderThickness="0,0,0,1" Padding="8,12">
-                                            <DockPanel LastChildFill="True">
-                                                <Button Content="复制" Click="CopyClipboardEntry_Click" Tag="{Binding Text}" Style="{StaticResource SecondaryButton}" Padding="10,7" DockPanel.Dock="Right" Margin="12,0,0,0" />
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxHeight="58" Foreground="#17294D" />
-                                                    <TextBlock Text="{Binding TimeLabel}" FontSize="11" Foreground="#94A3B8" Margin="0,6,0,0" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                            <Grid Height="340">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="0.85*" MinWidth="180" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="1.15*" MinWidth="220" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" BorderBrush="#E7EDF6" BorderThickness="1" CornerRadius="9">
+                                    <DockPanel LastChildFill="True">
+                                        <Button x:Name="ClipboardLoadMoreButton" Content="加载更多" Click="LoadMoreClipboardRows_Click" Style="{StaticResource SecondaryButton}" DockPanel.Dock="Bottom" Margin="10,8" Visibility="Collapsed" />
+                                        <ListBox x:Name="ClipboardRows" SelectionChanged="ClipboardRows_SelectionChanged" KeyDown="ClipboardRows_KeyDown" MouseDoubleClick="ClipboardRows_MouseDoubleClick" BorderThickness="0" Background="Transparent" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    <Setter Property="Padding" Value="0" />
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                <Border x:Name="RowBorder" Background="Transparent" BorderBrush="#E7EDF6" BorderThickness="0,0,0,1" Padding="10,10">
+                                                                    <ContentPresenter />
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                        <Setter TargetName="RowBorder" Property="Background" Value="#D7E7FF" />
+                                                                        <Setter TargetName="RowBorder" Property="BorderBrush" Value="#90B4F8" />
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="RowBorder" Property="BorderBrush" Value="#90B4F8" />
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Preview}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="#17294D" FontSize="14" />
+                                                        <TextBlock Text="{Binding TimeLabel}" FontSize="11" Foreground="#64748B" Margin="0,5,0,0" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </DockPanel>
+                                </Border>
+                                <Border Grid.Column="2" Background="#F7F9FD" BorderBrush="#E7EDF6" BorderThickness="1" CornerRadius="9" Padding="14">
+                                    <DockPanel LastChildFill="True">
+                                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9" LastChildFill="True">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button x:Name="ClipboardCopySelectedButton" Content="复制全文" Click="CopyClipboardEntry_Click" Style="{StaticResource SecondaryButton}" Padding="9,7" IsEnabled="False" />
+                                                <Button x:Name="ClipboardDeleteSelectedButton" Content="删除本条" Click="DeleteSelectedClipboardEntry_Click" Style="{StaticResource SecondaryButton}" Padding="9,7" Margin="6,0,0,0" IsEnabled="False" />
+                                            </StackPanel>
+                                            <TextBlock Text="内容预览" FontWeight="SemiBold" Foreground="#17294D" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <StackPanel DockPanel.Dock="Bottom" Margin="0,9,0,0">
+                                            <TextBlock x:Name="ClipboardPreviewNotice" Foreground="#64748B" FontSize="11" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="ClipboardPreviewMeta" Foreground="#64748B" FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBox x:Name="ClipboardPreviewText" Text="选择左侧记录查看内容" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" BorderThickness="0" Background="Transparent" Foreground="#17294D" Padding="0" />
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
                             <TextBlock x:Name="ClipboardStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
@@ -291,7 +340,7 @@
                         <StackPanel>
                             <TextBlock Text="② 复制网页地址" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
                             <TextBlock Text="每次点击都会刷新本机 IP。把地址发给连接同一 Wi-Fi 或局域网的朋友。" Foreground="#64748B" TextWrapping="Wrap" Margin="0,7,0,15" />
-                            <ComboBox x:Name="SnippetAddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="SnippetAddressPicker_SelectionChanged" Margin="0,0,0,10" />
+                            <ComboBox x:Name="SnippetAddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="SnippetAddressPicker_SelectionChanged" Margin="0,0,0,10" Visibility="Collapsed" />
                             <DockPanel LastChildFill="True">
                                 <Button x:Name="CopySnippetAddressButton" Content="获取并复制地址" Click="CopySnippetAddress_Click" IsEnabled="False" DockPanel.Dock="Right" Margin="12,0,0,0" />
                                 <Border Background="#F2F5FA" CornerRadius="8" Padding="14,11">
