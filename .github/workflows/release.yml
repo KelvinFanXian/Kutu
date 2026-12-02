@@ -49,9 +49,11 @@ jobs:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         shell: pwsh
         run: |
-          gh release view $env:RELEASE_TAG --json tagName *> $null
-          if ($LASTEXITCODE -eq 0) { "needed=false" >> $env:GITHUB_OUTPUT }
-          else { "needed=true" >> $env:GITHUB_OUTPUT }
+          $releases = gh release list --json tagName --limit 100 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list GitHub releases.' }
+          $exists = @($releases | Where-Object tagName -eq $env:RELEASE_TAG).Count -gt 0
+          $needed = if ($exists) { 'false' } else { 'true' }
+          "needed=$needed" >> $env:GITHUB_OUTPUT
       - name: Run tests
         if: steps.existing.outputs.needed == 'true'
         shell: pwsh
