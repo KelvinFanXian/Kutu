@@ -211,7 +211,7 @@ sequenceDiagram
     Helper->>App: 启动新版 Kutu
 ```
 
-推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release；只有发布成功后，旧版的“检查更新”才会发现该版本。v0.1.9 已在 GitHub 和 Gitee 发布，Gitee 只保留最新版；其 ZIP 已从国内地址真实下载、解包并校验。新版本优先使用体积较小的 ZIP，并在网络中断时重试。未来自动发布到 Gitee 需要仓库配置 `GITEE_TOKEN`；未配置时仍可从 GitHub 更新。发布流程见[发布说明](docs/RELEASING.md)。
+推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release；只有发布成功后，旧版的“检查更新”才会发现该版本。v0.1.10 已在 GitHub 和 Gitee 发布，Gitee 只保留最新版；正式 ZIP 已下载并通过 SHA-256 校验。新版本优先使用体积较小的 ZIP，并在网络中断时重试。仓库已配置 `GITEE_TOKEN`，后续版本会自动镜像到 Gitee；缺少令牌或镜像失败会使工作流报错。发布流程见[发布说明](docs/RELEASING.md)。
 
 ## 开机自启
 
