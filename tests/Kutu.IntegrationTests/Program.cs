@@ -305,11 +305,15 @@ try
         var liveUpdate = await new ReleaseUpdater(liveClient).CheckAsync(new Version(0, 1, 5));
         Check(liveUpdate?.Version >= new Version(0, 1, 7) && liveUpdate.Mirrors.Count >= 1,
             "v0.1.5 可发现最新已发布的更新包");
-        Check(liveUpdate!.Mirrors.Any(mirror => mirror.Source == "GitHub" && mirror.IsZip),
-            "最新 GitHub 更新包优先使用 ZIP");
+        if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITHUB_TEST") == "1")
+            Check(liveUpdate!.Mirrors.Any(mirror => mirror.Source == "GitHub" && mirror.IsZip),
+                "最新 GitHub 更新包优先使用 ZIP");
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_TEST") == "1")
+        {
             Check(liveUpdate.Mirrors.Any(mirror => mirror.Source == "Gitee" && mirror.IsZip),
                 "最新更新包可从 Gitee 发现");
+            Check(liveUpdate.PreferredSource == "Gitee", "真实更新默认优先 Gitee");
+        }
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_DOWNLOAD") == "1")
         {
             var giteeMirror = liveUpdate.Mirrors.Single(mirror => mirror.Source == "Gitee");

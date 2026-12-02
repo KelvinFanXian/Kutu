@@ -17,4 +17,4 @@ Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.
 
 ## 当前验证
 
-`v0.1.8` 已在 GitHub 和 Gitee 正式发布；Gitee 只保留这个最新版。按 `v0.1.5` 版本号运行真实更新检查，能发现两个来源的最新版本。GitHub 的 v0.1.6 EXE、v0.1.7 ZIP 以及 Gitee 的 v0.1.8 ZIP 均通过真实下载、解包及 SHA-256 校验。未来版本的自动 Gitee 镜像仍需在 GitHub Actions 配置 `GITEE_TOKEN` Secret。
+`v0.1.9` 已在 GitHub 和 Gitee 正式发布；Gitee 只保留这个最新版。按 `v0.1.5` 版本号运行真实更新检查，能从 Gitee 发现最新版本且将它作为首选。GitHub 的 v0.1.6 EXE、v0.1.7 ZIP 以及 Gitee 的 v0.1.9 ZIP 均通过真实下载、解包及 SHA-256 校验。未来版本的自动 Gitee 镜像仍需在 GitHub Actions 配置 `GITEE_TOKEN` Secret。
