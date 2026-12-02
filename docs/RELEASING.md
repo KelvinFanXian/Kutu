@@ -1,25 +1,20 @@
 # 发布 Kutu
 
-当前版本号在 `Kutu.csproj` 的 `<Version>` 中。更新程序会查找两个仓库的最新正式 Release：GitHub 需要 `Kutu-win-x64.exe`，Gitee 需要 `Kutu-win-x64.zip` 和 `Kutu-win-x64.zip.sha256`。两个平台发布相同版本时，程序会测下载连接并优先使用更快的一边。
+版本号以 `Kutu.csproj` 的 `<Version>` 为准。`main` 推送新版本后，GitHub Actions 自动测试、构建并创建同版本 Release；已有 Release 不重复创建。应用更新先比较版本，再下载可校验的更新包。GitHub 优先提供较小的 `Kutu-win-x64.zip`，也保留 EXE；Gitee 镜像使用 ZIP 与 `.sha256` 文件。两个平台都有同版本时，应用测连接速度并从可用的一边下载。
 
-日常用户可见改动自动递增一次版本号。本地安装运行 `scripts/install-local.ps1`，默认将补丁版本加一，发布到唯一的 `publish\current`，清理本项目的旧发布目录并启动新版；同版本重装用 `-NoVersionBump`。CI 使用 `scripts/publish.ps1`，不会修改版本，保证发布标签与项目版本一致。
-无交互终端安装时可加 `-NoLaunch`，再从桌面打开生成的 EXE。
+本地安装用 `scripts/install-local.ps1`，默认加一个补丁版本并替换 `publish\current`；同版本重新安装传 `-NoVersionBump`。无交互终端加 `-NoLaunch`，随后从桌面启动 EXE。CI 使用 `scripts/publish.ps1`，不会改变版本。
 
-Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.com/repository/release/create)。自包含 `Kutu.exe` 超过此大小，因此发布脚本会生成只含一个 `Kutu.exe` 的 ZIP 和其 SHA-256 校验文件。脚本会在 ZIP 达到 100 MB 时失败，避免生成无法上传的镜像。
+Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.com/repository/release/create)。自包含 EXE 超出此大小，ZIP 只含 `Kutu.exe` 且低于上限。发布脚本会生成 SHA-256 校验文件，并在 ZIP 达到上限时失败。
 
-## 发布步骤
+## 日常发布
 
-1. 完成测试和文档，确认 `Kutu.csproj` 已升到目标版本；需要提升次版本时运行 `scripts/bump-version.ps1 -Part Minor`。提交并推送两个仓库的 `main`。
-2. 在准备公开发布该版本时，创建与版本一致的标签，先推送到 Gitee，再推送到 GitHub：
+1. 完成功能、测试和文档，递增版本并分别推送 GitHub 与 Gitee 的 `main`。
+2. GitHub Actions 自动创建 `v<版本>` Release，上传 EXE、ZIP 和 `.sha256`。检查 [发布任务](https://github.com/KelvinFanXian/Kutu/actions/workflows/release.yml) 成功、[Release](https://github.com/KelvinFanXian/Kutu/releases) 附件齐全。
+3. 若 GitHub 仓库配置了 `GITEE_TOKEN` Actions Secret，工作流也会把 ZIP 和校验文件发布到 Gitee。使用具有 Kutu 仓库发布权限的 Gitee 私人令牌；不要提交令牌或在聊天中粘贴。
+4. 从旧版 Kutu 点击“检查更新”，确认能发现、下载、校验并重启到新版。
 
-   ```powershell
-   git tag v0.2.0
-   git push gitee v0.2.0
-   git push origin v0.2.0
-   ```
+首次配置 `GITEE_TOKEN` 之前生成的版本，可在 GitHub Actions 手动运行 **Windows release**，将 `release_tag` 填为对应标签（例如 `v0.1.6`）。工作流会从已有 GitHub Release 下载 ZIP 和校验文件，再创建 Gitee 镜像，无需重新创建 GitHub Release。
 
-3. GitHub Actions 会测试、构建并发布 EXE、ZIP 和 `.sha256`。如果 GitHub 仓库配置了 `GITEE_TOKEN` 仓库 Secret，工作流还会把 ZIP 与校验文件发布到 Gitee 对应 Release。
-4. 若未配置 `GITEE_TOKEN`，运行 `scripts/publish.ps1`，在 Gitee 的同名 Release 中手动上传 `publish\win-x64\Kutu-win-x64.zip` 和 `Kutu-win-x64.zip.sha256`。两个文件必须来自同一次构建。
-5. 检查两个 Release 的版本与附件，再用上一版本 Kutu 实测双源选取、下载、替换和自动重启。
+## 当前验证
 
-Gitee 发布 API 需要具有仓库写入权限的令牌；令牌只保存在 GitHub Secret 或本机环境变量中，不提交到仓库。只在准备好给用户下载时推送发布标签。目前两边都没有正式 Release，更新检查会正常显示没有新版本。
+`v0.1.6` 已在 GitHub 正式发布。按 `v0.1.5` 版本号运行真实更新检查，能发现 `v0.1.6`；完整 EXE 下载和 SHA-256 校验也已通过。Gitee Release 目前尚无镜像，需配置 `GITEE_TOKEN` 后补发。旧版如果下载中断，可重试；新版本优先使用较小 ZIP，并对每个来源重试一次。

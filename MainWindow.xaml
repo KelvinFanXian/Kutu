@@ -98,6 +98,8 @@
             <DockPanel Margin="16,22,16,16" LastChildFill="True">
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock x:Name="VersionText" Foreground="#94A3B8" FontSize="12" Margin="12,0,0,8" />
+                    <CheckBox x:Name="AutoStartCheckBox" Content="开机自启" Checked="AutoStart_Changed" Unchecked="AutoStart_Changed" ToolTip="登录当前 Windows 账户时自动启动 Kutu" Foreground="#475569" Margin="12,0,0,9" />
+                    <TextBlock x:Name="AutoStartStatusText" Foreground="#64748B" FontSize="11" TextWrapping="Wrap" Margin="12,0,4,6" />
                     <Button x:Name="CheckUpdateButton" Content="检查更新" Click="CheckUpdate_Click" Style="{StaticResource NavButton}" />
                     <Button x:Name="InstallUpdateButton" Content="下载并更新" Click="InstallUpdate_Click" Style="{StaticResource NavButton}" Visibility="Collapsed" Margin="0,4,0,0" />
                     <TextBlock x:Name="UpdateStatusText" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="12,8,4,0" />
@@ -110,7 +112,7 @@
                     <TextBlock Text="工具" FontSize="12" Foreground="#94A3B8" Margin="13,0,0,8" />
                     <Button x:Name="FileShareNavButton" Content="文件分享" Click="FileShareNav_Click" Style="{StaticResource NavButton}" />
                     <Button x:Name="RemoteDesktopNavButton" Content="远程桌面" Click="RemoteDesktopNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
-                    <Button x:Name="ClipboardHistoryNavButton" Content="剪贴板历史" Click="ClipboardHistoryNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
+                    <Button x:Name="ClipboardHistoryNavButton" Content="剪贴历史" Click="ClipboardHistoryNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
                     <Button x:Name="SharedSnippetsNavButton" Content="共享词条" Click="SharedSnippetsNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
@@ -232,7 +234,7 @@
 
             <ScrollViewer x:Name="ClipboardHistoryPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Margin="30,28,30,26">
-                    <TextBlock Text="剪贴板历史" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
+                    <TextBlock Text="剪贴历史" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
                     <TextBlock Text="找回复制过的文字，搜索后点一下即可再次复制。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
                     <Border Style="{StaticResource Card}">
                         <StackPanel>

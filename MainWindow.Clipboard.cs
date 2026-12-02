@@ -29,7 +29,7 @@ public partial class MainWindow
             _clipboardSource.AddHook(ClipboardWindowHook);
             _clipboardHotkeyRegistered = RegisterHotKey(_clipboardSource.Handle, ClipboardHotkeyId, 0x0003, 0x56);
             ClipboardHotkeyText.Text = _clipboardHotkeyRegistered
-                ? "按 Ctrl + Alt + V 可随时打开剪贴板历史。"
+                ? "按 Ctrl + Alt + V 可随时打开剪贴历史。"
                 : "快捷键 Ctrl + Alt + V 已被其他程序占用，仍可从左侧菜单打开。";
             UpdateClipboardListener();
         };

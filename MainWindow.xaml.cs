@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         InitializeClipboardHistory();
         InitializeSharedSnippets();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
+        InitializeAutoStart();
         RemoteTargetInput.Text = RemoteDesktopTools.LoadLastTarget(RemoteSettingsDirectory) ?? "";
         Loaded += async (_, _) =>
         {
@@ -328,7 +329,7 @@ public partial class MainWindow : Window
             _availableUpdate = await _updater.CheckAsync(GetCurrentVersion());
             InstallUpdateButton.Visibility = _availableUpdate is null ? Visibility.Collapsed : Visibility.Visible;
             UpdateStatusText.Text = _availableUpdate is null
-                ? (silent ? "" : "当前已是最新版本，或尚未发布新版本。")
+                ? (silent ? "" : "暂无可下载的新版本。新版本发布后可在这里更新。")
                 : $"发现新版本 v{_availableUpdate.Version.ToString(3)} · 优先使用 {_availableUpdate.PreferredSource}";
         }
         catch (Exception ex)

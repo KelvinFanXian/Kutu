@@ -115,6 +115,16 @@ internal sealed class ReleaseUpdater(HttpClient client)
     {
         if (!ReadVersion(root, currentVersion, out var version)) return null;
         var assets = GetAssets(root);
+        // The ZIP is less than half the EXE size and contains the same single-file build.
+        var zip = FindAsset(assets, ZipName, "github.com", "/KelvinFanXian/Kutu/releases/download/");
+        if (zip is { Size: <= MaximumSize })
+        {
+            var zipNode = assets.First(x => x.TryGetProperty("name", out var name) && name.GetString() == ZipName);
+            var zipDigest = zipNode.TryGetProperty("digest", out var zipDigestValue) ? zipDigestValue.GetString() : null;
+            if (zipDigest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true &&
+                IsSha256(zipDigest[7..]))
+                return new AvailableUpdate(version, zip.Value.Url, zip.Value.Size, zipDigest[7..], "GitHub", IsZip: true);
+        }
         var package = FindAsset(assets, ExeName, "github.com", "/KelvinFanXian/Kutu/releases/download/");
         if (package is null || package.Value.Size > MaximumSize) return null;
         var node = assets.First(x => x.TryGetProperty("name", out var name) && name.GetString() == ExeName);
@@ -193,11 +203,15 @@ internal sealed class ReleaseUpdater(HttpClient client)
         foreach (var mirror in choice.Mirrors)
         {
             sourceChanged?.Invoke(mirror.Source);
-            try { return await DownloadAsync(mirror, progress, cancellationToken, destinationDirectory); }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception ex) { lastError = ex; }
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try { return await DownloadAsync(mirror, progress, cancellationToken, destinationDirectory); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (OperationCanceledException ex) { lastError = new TimeoutException("下载连接超过 60 秒没有传入数据。", ex); }
+                catch (Exception ex) { lastError = ex; }
+            }
         }
-        throw new InvalidOperationException("所有更新源均下载失败或未通过完整性校验。", lastError);
+        throw new InvalidOperationException($"所有更新源均下载失败。最后一次错误：{lastError?.Message}", lastError);
     }
 
     internal async Task<string> DownloadAsync(AvailableUpdate update, IProgress<int>? progress = null,
@@ -210,7 +224,7 @@ internal sealed class ReleaseUpdater(HttpClient client)
         try
         {
             using var idleTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            idleTimeout.CancelAfter(TimeSpan.FromSeconds(20));
+            idleTimeout.CancelAfter(TimeSpan.FromSeconds(60));
             using var response = await client.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, idleTimeout.Token);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length != update.Size)
@@ -226,7 +240,7 @@ internal sealed class ReleaseUpdater(HttpClient client)
                     int count;
                     while ((count = await input.ReadAsync(buffer, idleTimeout.Token)) != 0)
                     {
-                        idleTimeout.CancelAfter(TimeSpan.FromSeconds(20));
+                        idleTimeout.CancelAfter(TimeSpan.FromSeconds(60));
                         total += count;
                         if (total > update.Size) throw new InvalidDataException("更新包超出预期大小。");
                         await output.WriteAsync(buffer.AsMemory(0, count), idleTimeout.Token);

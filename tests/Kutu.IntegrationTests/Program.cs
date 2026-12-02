@@ -7,6 +7,7 @@ using Kutu.Features.Updates;
 using Kutu.Features.RemoteDesktop;
 using Kutu.Features.ClipboardHistory;
 using Kutu.Features.SharedSnippets;
+using Kutu.Features.Startup;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.IO.Compression;
@@ -54,6 +55,10 @@ try
     Check(RemoteDesktopTools.BuildRunCommand(IPAddress.Parse("192.168.1.23"), 3389) == "mstsc /v:192.168.1.23" &&
           RemoteDesktopTools.BuildRunCommand(IPAddress.Parse("192.168.1.23"), 3390) == "mstsc /v:192.168.1.23:3390",
           "Win + R 连接命令包含当前地址和端口");
+    var launchPath = Path.Combine(scratch, "Kutu.exe");
+    File.WriteAllText(launchPath, "test");
+    Check(AutoStartManager.BuildRunCommand(launchPath) == $"\"{launchPath}\"",
+          "开机自启登记完整 Kutu 程序路径");
     var remoteSettings = Path.Combine(scratch, "settings");
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) is null, "首次无远程连接记录");
     RemoteDesktopTools.SaveLastTarget(remoteSettings, "192.168.1.23:3390");
@@ -238,6 +243,25 @@ try
     using (var writer = new StreamWriter(archive.CreateEntry("Kutu.exe").Open()))
         writer.Write("mirrored version");
     var zipBytes = zipMemory.ToArray();
+    using var zipRelease = JsonDocument.Parse(JsonSerializer.Serialize(new
+    {
+        tag_name = "v0.2.0",
+        assets = new object[]
+        {
+            new { name = "Kutu-win-x64.exe", size = 4,
+                digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("test"))),
+                browser_download_url = "https://github.com/KelvinFanXian/Kutu/releases/download/v0.2.0/Kutu-win-x64.exe" },
+            new { name = "Kutu-win-x64.zip", size = zipBytes.Length,
+                digest = "sha256:" + Convert.ToHexString(SHA256.HashData(zipBytes)),
+                browser_download_url = "https://github.com/KelvinFanXian/Kutu/releases/download/v0.2.0/Kutu-win-x64.zip" }
+        }
+    }));
+    var compactUpdate = ReleaseUpdater.ParseRelease(zipRelease.RootElement, new Version(0, 1, 0));
+    Check(compactUpdate is { IsZip: true } && compactUpdate.Size == zipBytes.Length,
+        "GitHub 优先使用较小的 ZIP 更新包");
+    using var compactClient = new HttpClient(new FixedResponseHandler(zipBytes));
+    var compactExe = await new ReleaseUpdater(compactClient).DownloadAsync(compactUpdate!, destinationDirectory: updateFolder);
+    Check(File.ReadAllText(compactExe) == "mirrored version", "GitHub ZIP 解包后可替换程序");
     using var dualClient = new HttpClient(new DualSourceHandler(zipBytes));
     var dualUpdater = new ReleaseUpdater(dualClient);
     var choice = await dualUpdater.CheckAsync(new Version(0, 1, 0));
@@ -276,6 +300,21 @@ try
         catch (SocketException) { }
         Check(!ipv6Accepted, "文件分享不监听 IPv6 地址");
         await ipv4OnlyServer.StopAsync();
+    }
+
+    if (Environment.GetEnvironmentVariable("KUTU_LIVE_UPDATE_TEST") == "1")
+    {
+        using var liveClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var liveUpdate = await new ReleaseUpdater(liveClient).CheckAsync(new Version(0, 1, 5));
+        Check(liveUpdate?.Version == new Version(0, 1, 6) && liveUpdate.Mirrors.Count >= 1,
+            "v0.1.5 可发现已发布的 v0.1.6 更新包");
+        if (Environment.GetEnvironmentVariable("KUTU_LIVE_UPDATE_DOWNLOAD") == "1")
+        {
+            var downloaded = await new ReleaseUpdater(liveClient).DownloadBestAsync(liveUpdate!,
+                destinationDirectory: Path.Combine(scratch, "live-update"));
+            Check(new FileInfo(downloaded).Length > 100_000_000,
+                "v0.1.6 更新包真实下载并通过 SHA-256 校验");
+        }
     }
 
     await server.StopAsync();

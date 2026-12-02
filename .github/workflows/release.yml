@@ -2,8 +2,16 @@ name: Windows release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing version to mirror to Gitee, e.g. v0.1.6'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -13,23 +21,45 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Verify version matches tag
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Read project version
+        id: version
         shell: pwsh
         run: |
           [xml]$project = Get-Content Kutu.csproj
           $version = $project.Project.PropertyGroup.Version
-          if ("v$version" -ne $env:RELEASE_TAG) { throw "Project version $version does not match tag" }
+          $tag = "v$version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $tag -ne $env:GITHUB_REF_NAME) {
+            throw "Project version $version does not match tag $env:GITHUB_REF_NAME"
+          }
+          if ($env:REQUESTED_TAG -and $tag -ne $env:REQUESTED_TAG) {
+            throw "Project version $version does not match requested tag $env:REQUESTED_TAG"
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+      - name: Check existing release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        shell: pwsh
+        run: |
+          gh release view $env:RELEASE_TAG --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) { "needed=false" >> $env:GITHUB_OUTPUT }
+          else { "needed=true" >> $env:GITHUB_OUTPUT }
       - name: Run tests
+        if: steps.existing.outputs.needed == 'true'
         shell: pwsh
         run: |
           dotnet run --project tests/Kutu.IntegrationTests/Kutu.IntegrationTests.csproj
           node tests/web-filter.test.js
       - name: Publish app
+        if: steps.existing.outputs.needed == 'true'
         shell: pwsh
         run: |
           ./scripts/publish.ps1
@@ -37,19 +67,25 @@ jobs:
           Copy-Item publish/win-x64/Kutu-win-x64.zip Kutu-win-x64.zip
           Copy-Item publish/win-x64/Kutu-win-x64.zip.sha256 Kutu-win-x64.zip.sha256
       - name: Create GitHub release
+        if: steps.existing.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         shell: pwsh
-        run: gh release create $env:RELEASE_TAG Kutu-win-x64.exe Kutu-win-x64.zip Kutu-win-x64.zip.sha256 --title $env:RELEASE_TAG --generate-notes
+        run: gh release create $env:RELEASE_TAG Kutu-win-x64.exe Kutu-win-x64.zip Kutu-win-x64.zip.sha256 --title $env:RELEASE_TAG --target $env:GITHUB_SHA --generate-notes
       - name: Mirror release to Gitee when token is configured
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         shell: pwsh
         run: |
           if ($env:GITEE_TOKEN) {
+            if (-not (Test-Path -LiteralPath 'Kutu-win-x64.zip')) {
+              gh release download $env:RELEASE_TAG --pattern 'Kutu-win-x64.zip*' --dir .
+              if ($LASTEXITCODE -ne 0) { throw 'Could not download existing release assets for Gitee mirror.' }
+            }
             ./scripts/publish-gitee-release.ps1 -Tag $env:RELEASE_TAG -ZipPath Kutu-win-x64.zip -ChecksumPath Kutu-win-x64.zip.sha256
           } else {
-            Write-Host 'GITEE_TOKEN is not configured; upload the ZIP and checksum manually.'
+            Write-Host 'GITEE_TOKEN is not configured; Gitee release mirror is unavailable.'
           }

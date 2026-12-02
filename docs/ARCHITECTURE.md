@@ -1,6 +1,8 @@
 # Kutu 架构与安全设计
 
-WPF 主窗口以左侧导航打开文件分享、远程桌面、剪贴板历史和共享词条四个页面。`Features/FileShare` 包含文件分享服务与网卡检测；`Features/RemoteDesktop` 处理本机检查与系统客户端；`Features/ClipboardHistory` 保存本机纯文本历史；`Features/SharedSnippets` 提供局域网页面和词条存储。远程桌面会话和凭据由 Windows 处理。
+WPF 主窗口以左侧导航打开文件分享、远程桌面、剪贴历史和共享词条四个页面。`Features/FileShare` 包含文件分享服务与网卡检测；`Features/RemoteDesktop` 处理本机检查与系统客户端；`Features/ClipboardHistory` 保存本机纯文本历史；`Features/SharedSnippets` 提供局域网页面和词条存储。远程桌面会话和凭据由 Windows 处理。
+
+`Features/Startup` 在当前用户的 Windows `Run` 项登记程序完整路径，并用 `Software\Kutu` 保存用户的开关选择。未保存过选择时默认开启；后续启动按已保存选择同步启动项。登录自启只打开窗口，不启动分享服务。
 
 ## 两种文字记录
 
@@ -60,7 +62,7 @@ flowchart TD
 
 ## 更新流程
 
-`Features/Updates` 在窗口打开时并行查询 GitHub 与 Gitee 的最新正式 Release；用户也可手动检查。GitHub 使用 `Kutu-win-x64.exe` 和其 Release 摘要；Gitee 使用小于 100 MB 的 `Kutu-win-x64.zip` 及同一 Release 中的 `.sha256` 文件。只考虑高于当前版本的完整更新包；若两边版本不同，先选更高版本。同版本时对实际下载地址各试读最多 64 KB，按耗时排序。下载首选失败时自动尝试另一来源。
+`Features/Updates` 在窗口打开时并行查询 GitHub 与 Gitee 的最新正式 Release；用户也可手动检查。GitHub 优先使用较小的 `Kutu-win-x64.zip` 与 Release 摘要，缺少合格 ZIP 时回退 EXE；Gitee 使用小于 100 MB 的 ZIP 及同一 Release 中的 `.sha256` 文件。只考虑高于当前版本的完整更新包；若两边版本不同，先选更高版本。同版本时对实际下载地址各试读最多 64 KB，按耗时排序。每个来源下载失败后重试一次，再尝试另一来源。
 
 下载流式写入用户本地更新目录，限制文件大小，并校验元数据中的大小与 SHA-256。Gitee ZIP 只允许包含一个名为 `Kutu.exe` 的文件，校验后再解包。随后临时运行新版程序作为短时更新助手，等待旧版退出，替换目标 `Kutu.exe`，保留一个 `Kutu.previous.exe` 备份并启动新版。更新助手不在后台常驻。版本查询、校验文件与测速都有短超时；完整下载允许更长时间。
 
