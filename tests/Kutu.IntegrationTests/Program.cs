@@ -306,14 +306,16 @@ try
     {
         using var liveClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         var liveUpdate = await new ReleaseUpdater(liveClient).CheckAsync(new Version(0, 1, 5));
-        Check(liveUpdate?.Version == new Version(0, 1, 6) && liveUpdate.Mirrors.Count >= 1,
-            "v0.1.5 可发现已发布的 v0.1.6 更新包");
+        Check(liveUpdate?.Version >= new Version(0, 1, 7) && liveUpdate.Mirrors.Count >= 1,
+            "v0.1.5 可发现最新已发布的更新包");
+        Check(liveUpdate!.Mirrors.Any(mirror => mirror.Source == "GitHub" && mirror.IsZip),
+            "最新 GitHub 更新包优先使用 ZIP");
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_UPDATE_DOWNLOAD") == "1")
         {
             var downloaded = await new ReleaseUpdater(liveClient).DownloadBestAsync(liveUpdate!,
                 destinationDirectory: Path.Combine(scratch, "live-update"));
             Check(new FileInfo(downloaded).Length > 100_000_000,
-                "v0.1.6 更新包真实下载并通过 SHA-256 校验");
+                "最新更新包真实下载、解包并通过 SHA-256 校验");
         }
     }
 
