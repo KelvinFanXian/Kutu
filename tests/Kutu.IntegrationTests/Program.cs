@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 using Kutu.Features.FileShare;
 using Kutu.Features.Updates;
 using Kutu.Features.RemoteDesktop;
+using Kutu.Features.ClipboardHistory;
+using Kutu.Features.SharedSnippets;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.IO.Compression;
@@ -56,6 +58,59 @@ try
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) is null, "首次无远程连接记录");
     RemoteDesktopTools.SaveLastTarget(remoteSettings, "192.168.1.23:3390");
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) == "192.168.1.23:3390", "记住上次连接地址");
+    var historyPath = Path.Combine(scratch, "clipboard-history.json");
+    var history = new ClipboardHistoryStore(historyPath);
+    Check(!history.Enabled && !history.Record("默认不记录"), "剪贴板历史首次默认关闭");
+    history.SetEnabled(true);
+    Check(history.Record("第一条") && !history.Record("第一条") && history.Record("第二条") &&
+          history.Search("第一").Single().Text == "第一条", "剪贴板纯文本去重与搜索");
+    var reopenedHistory = new ClipboardHistoryStore(historyPath);
+    Check(reopenedHistory.Enabled && reopenedHistory.Count == 2, "剪贴板历史和开关持久保存");
+    reopenedHistory.Clear();
+    Check(new ClipboardHistoryStore(historyPath).Count == 0, "清空剪贴板历史");
+
+    var snippetPath = Path.Combine(scratch, "shared-snippets.json");
+    var snippetStore = new SharedSnippetStore(snippetPath, capacity: 3);
+    const string deviceId = "0123456789abcdef0123456789abcdef";
+    for (var i = 1; i <= 4; i++) snippetStore.Add($"标题{i}", $"正文{i}", deviceId, "127.0.0.1");
+    var snippetPage = snippetStore.Search(null, 1);
+    Check(SharedSnippetStore.MaxItems == 1000 && snippetPage.Total == 3 &&
+          snippetPage.Items[0].Title == "标题4" && !snippetPage.Items.Any(x => x.Title == "标题1") &&
+          snippetPage.Items[0].DeviceId == deviceId, "共享词条容量与最早记录淘汰");
+    Check(new SharedSnippetStore(snippetPath, capacity: 3).Search("正文3", 1).Items.Single().Title == "标题3",
+        "共享词条持久保存与内容搜索");
+    var snippetReservation = new TcpListener(IPAddress.Loopback, 0);
+    snippetReservation.Start();
+    var snippetPort = ((IPEndPoint)snippetReservation.LocalEndpoint).Port;
+    snippetReservation.Stop();
+    using (var snippetServer = new SharedSnippetServer(snippetStore, snippetPort, loopbackOnly: true))
+    {
+        await snippetServer.StartAsync();
+        using var snippetClient = new HttpClient(new HttpClientHandler { UseCookies = true, UseProxy = false })
+        { BaseAddress = new Uri($"http://127.0.0.1:{snippetPort}/") };
+        var snippetHtml = await snippetClient.GetStringAsync("/");
+        var snippetToken = Regex.Match(snippetHtml, "name=\"kutu-token\" content=\"([0-9A-F]+)\"").Groups[1].Value;
+        Check(snippetToken.Length == 64 && snippetHtml.Contains("本浏览器 ID") &&
+              !snippetHtml.Contains("电脑名") && (await snippetClient.GetStringAsync("/app.js")).Contains("/api/items?page="),
+            "共享网页资源、自动设备 ID 与写入令牌");
+        using var deniedRequest = new HttpRequestMessage(HttpMethod.Post, "/api/items")
+        { Content = new StringContent("{\"title\":\"x\",\"body\":\"y\"}", Encoding.UTF8, "application/json") };
+        Check((await snippetClient.SendAsync(deniedRequest)).StatusCode == HttpStatusCode.Forbidden,
+            "共享词条无页面令牌时拒绝写入");
+        using var postRequest = new HttpRequestMessage(HttpMethod.Post, "/api/items")
+        { Content = new StringContent("{\"title\":\"新词条\",\"body\":\"测试内容\"}", Encoding.UTF8, "application/json") };
+        postRequest.Headers.Add("X-Kutu-Token", snippetToken);
+        var postResponse = await snippetClient.SendAsync(postRequest);
+        Check(postResponse.StatusCode == HttpStatusCode.Created, "共享词条可通过网页接口写入");
+        using var posted = JsonDocument.Parse(await postResponse.Content.ReadAsStringAsync());
+        Check(posted.RootElement.GetProperty("deviceId").GetString()?.Length == 32 &&
+              posted.RootElement.GetProperty("sourceIp").GetString() == "127.0.0.1", "记录设备 ID 和访问 IP");
+        using var listed = JsonDocument.Parse(await snippetClient.GetStringAsync("/api/items?q=%E6%96%B0%E8%AF%8D%E6%9D%A1"));
+        Check(listed.RootElement.GetProperty("total").GetInt32() == 1 &&
+              listed.RootElement.GetProperty("items")[0].GetProperty("body").GetString() == "测试内容",
+            "共享词条网页搜索与读取");
+        await snippetServer.StopAsync();
+    }
     Check(ShareServer.DefaultPort == 1234, "正式共享端口固定为 1234");
     await server.StartAsync();
 

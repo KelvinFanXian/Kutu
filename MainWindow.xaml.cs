@@ -15,6 +15,7 @@ namespace Kutu;
 
 public partial class MainWindow : Window
 {
+    private enum KutuPage { FileShare, RemoteDesktop, ClipboardHistory, SharedSnippets }
     private ShareServer? _server;
     private string? _folder;
     private bool _busy;
@@ -32,8 +33,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ShowPage(remoteDesktop: false);
+        ShowPage(KutuPage.FileShare);
         Closed += (_, _) => _server?.Dispose();
+        InitializeClipboardHistory();
+        InitializeSharedSnippets();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
         RemoteTargetInput.Text = RemoteDesktopTools.LoadLastTarget(RemoteSettingsDirectory) ?? "";
         Loaded += async (_, _) =>
@@ -44,23 +47,32 @@ public partial class MainWindow : Window
         };
     }
 
-    private void FileShareNav_Click(object sender, RoutedEventArgs e) => ShowPage(remoteDesktop: false);
+    private void FileShareNav_Click(object sender, RoutedEventArgs e) => ShowPage(KutuPage.FileShare);
 
     private async void RemoteDesktopNav_Click(object sender, RoutedEventArgs e)
     {
-        ShowPage(remoteDesktop: true);
+        ShowPage(KutuPage.RemoteDesktop);
         RefreshRemoteAddresses();
         await RefreshRemoteStatusAsync();
     }
 
-    private void ShowPage(bool remoteDesktop)
+    private void ShowPage(KutuPage page)
     {
-        FileSharePage.Visibility = remoteDesktop ? Visibility.Collapsed : Visibility.Visible;
-        RemoteDesktopPage.Visibility = remoteDesktop ? Visibility.Visible : Visibility.Collapsed;
-        FileShareNavButton.Background = remoteDesktop ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(232, 238, 250));
-        RemoteDesktopNavButton.Background = remoteDesktop ? new SolidColorBrush(Color.FromRgb(232, 238, 250)) : Brushes.Transparent;
-        FileShareNavButton.Foreground = remoteDesktop ? new SolidColorBrush(Color.FromRgb(71, 85, 105)) : new SolidColorBrush(Color.FromRgb(35, 66, 117));
-        RemoteDesktopNavButton.Foreground = remoteDesktop ? new SolidColorBrush(Color.FromRgb(35, 66, 117)) : new SolidColorBrush(Color.FromRgb(71, 85, 105));
+        FileSharePage.Visibility = page == KutuPage.FileShare ? Visibility.Visible : Visibility.Collapsed;
+        RemoteDesktopPage.Visibility = page == KutuPage.RemoteDesktop ? Visibility.Visible : Visibility.Collapsed;
+        ClipboardHistoryPage.Visibility = page == KutuPage.ClipboardHistory ? Visibility.Visible : Visibility.Collapsed;
+        SharedSnippetsPage.Visibility = page == KutuPage.SharedSnippets ? Visibility.Visible : Visibility.Collapsed;
+        SetNavSelection(FileShareNavButton, page == KutuPage.FileShare);
+        SetNavSelection(RemoteDesktopNavButton, page == KutuPage.RemoteDesktop);
+        SetNavSelection(ClipboardHistoryNavButton, page == KutuPage.ClipboardHistory);
+        SetNavSelection(SharedSnippetsNavButton, page == KutuPage.SharedSnippets);
+    }
+
+    private static void SetNavSelection(Button button, bool selected)
+    {
+        button.Background = selected ? new SolidColorBrush(Color.FromRgb(232, 238, 250)) : Brushes.Transparent;
+        button.Foreground = selected ? new SolidColorBrush(Color.FromRgb(35, 66, 117)) :
+            new SolidColorBrush(Color.FromRgb(71, 85, 105));
     }
 
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)

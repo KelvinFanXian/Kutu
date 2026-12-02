@@ -2,9 +2,9 @@
 
 # Kutu
 
-Kutu（酷 tool）是面向 Windows 的原生桌面小工具。可以在局域网内分享文件，也能检查本机远程桌面状态、复制可直接运行的连接命令，并从 Kutu 打开 Windows 远程桌面客户端。后续功能会按实际需求逐步加入。
+Kutu（酷 tool）是面向 Windows 的原生桌面小工具。现在可以分享文件、保存本机纯文本剪贴板历史、在局域网共享文字词条，也能辅助 Windows 远程桌面连接。后续功能会按实际需求逐步加入。
 
-窗口左侧的导航分别打开“文件分享”和“远程桌面”页面。远程桌面页用“被控：让别人连接”与“控制：连接另一台电脑”两个 Tab 区分连接方向。文件分享目前仅面向可信任的局域网；IPv6 外网访问尚未开放。
+窗口左侧的导航分别打开“文件分享”“远程桌面”“剪贴板历史”和“共享词条”页面。远程桌面页用两个 Tab 区分连接方向。网络共享目前仅面向可信任的局域网；IPv6 外网访问尚未开放。
 
 代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新会检查两边已发布的更新包。
 
@@ -96,6 +96,47 @@ sequenceDiagram
     end
 ```
 
+### 用例四：找回复制过的文字
+
+```mermaid
+sequenceDiagram
+    actor User as 本机用户
+    participant Windows as Windows 剪贴板
+    participant App as Kutu
+    participant Store as 本机历史文件
+    User->>App: 主动开启纯文本历史
+    User->>Windows: 复制一段文字
+    Windows-->>App: 剪贴板变更通知
+    App->>Store: 去重并保存，最多 1000 条、90 天
+    User->>App: 按 Ctrl + Alt + V，搜索旧内容
+    App-->>User: 显示匹配记录
+    User->>App: 点击复制
+    App->>Windows: 将文字重新放入剪贴板
+```
+
+### 用例五：在网页上共享词条
+
+```mermaid
+sequenceDiagram
+    actor Owner as 分享者
+    participant App as Kutu
+    participant Server as 共享词条服务
+    actor Friend as 局域网朋友
+    participant Browser as 浏览器
+    Owner->>App: 点击开始共享并复制地址
+    App->>Server: 启动 1235 端口网页
+    Owner-->>Friend: 发送地址
+    Friend->>Browser: 打开网页，填写标题和内容
+    Browser->>Server: 提交词条，附带页面令牌和浏览器设备 ID
+    Server->>Server: 保存设备 ID、来源 IP 和时间
+    opt 已达到 1000 条
+        Server->>Server: 移除最早词条
+    end
+    Friend->>Browser: 搜索并复制词条内容
+    Browser->>Server: 分页读取匹配词条
+    Server-->>Browser: 返回最新词条
+```
+
 ## 使用方法
 
 1. 打开 `Kutu.exe`，点击“选择文件夹”。
@@ -123,6 +164,18 @@ sequenceDiagram
 复制的是 Windows 远程桌面命令，例如 `mstsc /v:192.168.1.23`，不是文件分享的网址；使用非默认端口时命令会附上端口。Kutu 的本机端口检查不能证明另一台电脑可连通，仍需从对方电脑实测。请仅向可信任的人提供连接信息。
 
 命令格式参考 [Microsoft 的 mstsc 文档](https://learn.microsoft.com/en/windows-server/administration/windows-commands/mstsc)。
+
+## 剪贴板历史
+
+在“剪贴板历史”页主动开启“记录纯文本剪贴板历史”。Kutu 运行期间会保存复制的纯文本，自动合并重复内容；图片和文件列表不会记录。按 `Ctrl + Alt + V` 可打开历史，也可从左侧导航进入。搜索后点击“复制”即可复用，或点击“清空历史”删除已保存的记录。最多保存 1000 条，保留 90 天；首次默认关闭。若快捷键被其他程序占用，页面会提示从侧栏打开。
+
+历史保存在本机用户目录，可能包含复制过的敏感文字。关闭记录会停止捕获但保留已有历史；不需要时请清空。
+
+## 共享词条
+
+在“共享词条”页点击“开始共享”，再点“获取并复制地址”发给同一局域网的朋友。网页可以写入标题和内容、搜索、分页查看及复制内容。Kutu 会自动给浏览器分配一个随机设备 ID，并记录写入时的访问 IP；不需要手填电脑名。最多保存 1000 条，新增超过上限时自动移除最早词条。词条保存在运行 Kutu 的电脑上，停止共享后仍保留，下次启动可继续使用。
+
+网页地址形如 `http://192.168.1.23:1235/`。知道地址的人都能读取和写入，设备 ID 只是来源线索，不提供身份认证。请只在可信任的局域网使用。
 
 ## 更新 Kutu
 

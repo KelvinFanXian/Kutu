@@ -8,7 +8,7 @@
     <AssemblyName>Kutu</AssemblyName>
     <RootNamespace>Kutu</RootNamespace>
     <ApplicationIcon>Assets\Kutu.ico</ApplicationIcon>
-    <Version>0.1.5</Version>
+    <Version>0.1.6</Version>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -17,5 +17,8 @@
     <EmbeddedResource Include="Assets\Kutu.ico" LogicalName="Kutu.Brand.Favicon" />
     <EmbeddedResource Include="Features\FileShare\Web\directory.css" LogicalName="Kutu.FileShare.DirectoryCss" />
     <EmbeddedResource Include="Features\FileShare\Web\directory.js" LogicalName="Kutu.FileShare.DirectoryJs" />
+    <EmbeddedResource Include="Features\SharedSnippets\Web\index.html" LogicalName="Kutu.SharedSnippets.Index" />
+    <EmbeddedResource Include="Features\SharedSnippets\Web\app.css" LogicalName="Kutu.SharedSnippets.Css" />
+    <EmbeddedResource Include="Features\SharedSnippets\Web\app.js" LogicalName="Kutu.SharedSnippets.Js" />
   </ItemGroup>
 </Project>

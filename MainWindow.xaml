@@ -110,6 +110,8 @@
                     <TextBlock Text="工具" FontSize="12" Foreground="#94A3B8" Margin="13,0,0,8" />
                     <Button x:Name="FileShareNavButton" Content="文件分享" Click="FileShareNav_Click" Style="{StaticResource NavButton}" />
                     <Button x:Name="RemoteDesktopNavButton" Content="远程桌面" Click="RemoteDesktopNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
+                    <Button x:Name="ClipboardHistoryNavButton" Content="剪贴板历史" Click="ClipboardHistoryNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
+                    <Button x:Name="SharedSnippetsNavButton" Content="共享词条" Click="SharedSnippetsNav_Click" Style="{StaticResource NavButton}" Margin="0,4,0,0" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -225,6 +227,79 @@
                     </StackPanel>
                 </TabItem>
             </TabControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="ClipboardHistoryPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Margin="30,28,30,26">
+                    <TextBlock Text="剪贴板历史" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
+                    <TextBlock Text="找回复制过的文字，搜索后点一下即可再次复制。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="ClipboardEnabledCheckBox" Content="记录纯文本剪贴板历史" FontSize="16" FontWeight="SemiBold" Foreground="#17294D" Checked="ClipboardEnabled_Changed" Unchecked="ClipboardEnabled_Changed" />
+                            <TextBlock Text="仅在 Kutu 运行期间记录。首次默认关闭；最多保留 1000 条、90 天。图片和文件列表不会记录。" Foreground="#64748B" Margin="0,9,0,0" TextWrapping="Wrap" />
+                            <TextBlock x:Name="ClipboardHotkeyText" Foreground="#64748B" Margin="0,9,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel LastChildFill="True" Margin="0,0,0,10">
+                                <Button Content="清空历史" Click="ClearClipboardHistory_Click" Style="{StaticResource SecondaryButton}" DockPanel.Dock="Right" Margin="12,0,0,0" />
+                                <TextBox x:Name="ClipboardSearchBox" Height="42" Padding="12,0" VerticalContentAlignment="Center" FontSize="14" TextChanged="ClipboardSearch_Changed" ToolTip="搜索剪贴板历史文字" />
+                            </DockPanel>
+                            <TextBlock x:Name="ClipboardCountText" Foreground="#64748B" FontSize="12" Margin="0,0,0,10" />
+                            <ListBox x:Name="ClipboardRows" Height="390" BorderThickness="0" Background="Transparent" ScrollViewer.CanContentScroll="True" VirtualizingStackPanel.IsVirtualizing="True">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#E7EDF6" BorderThickness="0,0,0,1" Padding="8,12">
+                                            <DockPanel LastChildFill="True">
+                                                <Button Content="复制" Click="CopyClipboardEntry_Click" Tag="{Binding Text}" Style="{StaticResource SecondaryButton}" Padding="10,7" DockPanel.Dock="Right" Margin="12,0,0,0" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxHeight="58" Foreground="#17294D" />
+                                                    <TextBlock Text="{Binding TimeLabel}" FontSize="11" Foreground="#94A3B8" Margin="0,6,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="ClipboardStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="复制密码等敏感内容也可能被记录；不需要时请关闭记录或清空历史。" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="SharedSnippetsPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Margin="30,28,30,26">
+                    <TextBlock Text="共享词条" FontSize="27" FontWeight="SemiBold" Foreground="#17294D" />
+                    <TextBlock Text="在局域网网页上写入、查找和复制文字。" FontSize="14" Foreground="#64748B" Margin="0,5,0,22" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="① 开始共享" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
+                            <TextBlock Text="词条保存在这台电脑上；关闭 Kutu 或停止共享后，网页暂时无法访问。" Foreground="#64748B" TextWrapping="Wrap" Margin="0,7,0,15" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="StartSnippetsButton" Content="开始共享" Click="StartSnippets_Click" MinWidth="126" />
+                                <Button x:Name="StopSnippetsButton" Content="停止共享" Click="StopSnippets_Click" Style="{StaticResource SecondaryButton}" IsEnabled="False" MinWidth="126" Margin="10,0,0,0" />
+                            </StackPanel>
+                            <TextBlock x:Name="SnippetServerStatusText" Text="等待启动" Foreground="#64748B" TextWrapping="Wrap" Margin="0,15,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="② 复制网页地址" FontSize="18" FontWeight="SemiBold" Foreground="#17294D" />
+                            <TextBlock Text="每次点击都会刷新本机 IP。把地址发给连接同一 Wi-Fi 或局域网的朋友。" Foreground="#64748B" TextWrapping="Wrap" Margin="0,7,0,15" />
+                            <ComboBox x:Name="SnippetAddressPicker" Height="38" VerticalContentAlignment="Center" SelectionChanged="SnippetAddressPicker_SelectionChanged" Margin="0,0,0,10" />
+                            <DockPanel LastChildFill="True">
+                                <Button x:Name="CopySnippetAddressButton" Content="获取并复制地址" Click="CopySnippetAddress_Click" IsEnabled="False" DockPanel.Dock="Right" Margin="12,0,0,0" />
+                                <Border Background="#F2F5FA" CornerRadius="8" Padding="14,11">
+                                    <TextBlock x:Name="SnippetUrlText" Text="开始共享后显示地址" Foreground="#475569" TextTrimming="CharacterEllipsis" />
+                                </Border>
+                            </DockPanel>
+                            <TextBlock x:Name="SnippetCopyStatusText" Foreground="#2463EB" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="仅供可信任的局域网使用。知道地址的人都能查看和写入；每个浏览器会自动获得一个来源 ID。最多保存 1000 条，超出后自动移除最早的词条。" Foreground="#64748B" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

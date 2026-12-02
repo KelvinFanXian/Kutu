@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="kutu-token" content="__KUTU_TOKEN__">
+  <title>共享词条 · Kutu</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">KUTU · 局域网</p>
+        <h1>共享词条</h1>
+        <p class="intro">写下信息，同一局域网的朋友可以查找、阅读和复制。</p>
+      </div>
+      <span class="device">本浏览器 ID：__DEVICE_SHORT__</span>
+    </header>
+
+    <section class="compose" aria-labelledby="write-title">
+      <h2 id="write-title">写入词条</h2>
+      <form id="entry-form">
+        <label for="title">标题</label>
+        <input id="title" name="title" maxlength="120" required placeholder="例如：会议地址" autocomplete="off">
+        <label for="body">内容</label>
+        <textarea id="body" name="body" maxlength="10000" required rows="4" placeholder="输入要共享的文字"></textarea>
+        <div class="form-bottom">
+          <span>自动记录本浏览器 ID。最多保存 1000 条，超出后移除最早的词条。</span>
+          <button id="submit" type="submit">写入词条</button>
+        </div>
+        <p id="write-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section aria-labelledby="list-title">
+      <div class="list-heading">
+        <div><h2 id="list-title">查找词条</h2><p id="count" class="muted"></p></div>
+        <div class="search-controls"><input id="search" type="search" placeholder="搜索标题、内容或 ID" aria-label="搜索词条"><button id="refresh" type="button">刷新</button></div>
+      </div>
+      <div id="entries" class="entries" aria-live="polite"></div>
+      <div class="pager"><button id="previous" type="button">上一页</button><span id="page-label"></span><button id="next" type="button">下一页</button></div>
+    </section>
+
+    <footer>仅供可信任的局域网使用。知道地址的人都可以阅读和写入；浏览器 ID 只是来源线索，不代表身份认证。</footer>
+  </main>
+</body>
+</html>

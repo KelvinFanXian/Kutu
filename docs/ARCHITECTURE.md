@@ -1,6 +1,22 @@
 # Kutu 架构与安全设计
 
-`Features/FileShare` 包含分享服务与网卡地址检测。WPF 主窗口以左侧导航切换文件分享和远程桌面两个独立页面；远程桌面页内部以“被控”和“控制”两个 Tab 区分方向。“被控”复用网卡检测器并生成 `mstsc /v:当前地址` 命令，“控制”仅处理目标地址与客户端启动。`Features/RemoteDesktop` 只读系统版本与远程桌面设置、探测本机端口、校验目标地址并启动系统客户端。远程桌面会话和凭据由 Windows 处理；Kutu 仅在本机保存上次连接地址。
+WPF 主窗口以左侧导航打开文件分享、远程桌面、剪贴板历史和共享词条四个页面。`Features/FileShare` 包含文件分享服务与网卡检测；`Features/RemoteDesktop` 处理本机检查与系统客户端；`Features/ClipboardHistory` 保存本机纯文本历史；`Features/SharedSnippets` 提供局域网页面和词条存储。远程桌面会话和凭据由 Windows 处理。
+
+## 两种文字记录
+
+```mermaid
+flowchart LR
+    Clip[Windows 剪贴板通知] --> Opt{用户已开启？}
+    Opt -->|是| Local[本机历史文件]
+    Opt -->|否| Skip[不记录]
+    Browser[局域网浏览器] -->|带页面令牌写入| Web[1235 端口服务]
+    Web --> Shared[共享词条文件]
+    Browser -->|搜索与分页读取| Web
+```
+
+剪贴板监听使用 Windows `AddClipboardFormatListener`，只在 Kutu 运行且用户开启时启用。`Ctrl + Alt + V` 由 `RegisterHotKey` 注册，冲突时在页面提示。历史仅保存纯文本，最近 90 天内最多 1000 条；关闭监听不删除历史。
+
+共享词条服务与文件分享独立启停，使用 Kestrel 的 IPv4 `1235` 端口。网页资源嵌入单文件程序；读取返回 JSON，写入需页面随机令牌。浏览器第一次打开页面时获得随机设备 ID Cookie，服务端另存请求 IP。网页以 `textContent` 插入词条文本；数据文件在新增时原子替换，最多保留最近 1000 条。两种文字记录均写入当前用户的本地应用数据目录。设备 ID 不做身份认证。
 
 ## 组成
 
