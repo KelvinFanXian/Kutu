@@ -9,6 +9,9 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Navigation;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Kutu.Features.Notebook;
 
@@ -30,6 +33,8 @@ public partial class MainWindow
     private readonly HashSet<Guid> _weatherLoading = [];
     private readonly Dictionary<Guid, DateTimeOffset> _weatherRetryAfter = [];
     private bool _notebookServicesStarted;
+    private bool _isNotebookTurning;
+    private AxisAngleRotation3D? _notebookTurnRotation;
 
     private void InitializeNotebook()
     {
@@ -146,6 +151,7 @@ public partial class MainWindow
 
     private void NotebookPageJump_Click(object sender, RoutedEventArgs e)
     {
+        if (_isNotebookTurning) return;
         if (!int.TryParse(NotebookPageJumpInput.Text.Trim(), NumberStyles.None,
                 CultureInfo.InvariantCulture, out var pageNumber) ||
             pageNumber < 1 || pageNumber > _notebookStore.Pages.Count)
@@ -162,9 +168,106 @@ public partial class MainWindow
 
     private void GoToNotebookPage(int index)
     {
+        if (_isNotebookTurning || index < 0 || index >= _notebookStore.Pages.Count ||
+            index == _notebookStore.SelectedIndex) return;
+        var oldPage = CaptureNotebookPaper();
+        var backward = index < _notebookStore.SelectedIndex;
         if (!_notebookStore.SelectPage(index)) return;
         RefreshNotebookPage();
+        BeginNotebookPageTurn(oldPage, backward);
         _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
+    }
+
+    private RenderTargetBitmap? CaptureNotebookPaper()
+    {
+        NotebookPaper.UpdateLayout();
+        var width = NotebookPaper.ActualWidth;
+        var height = NotebookPaper.ActualHeight;
+        if (width < 1 || height < 1 || NotebookPage.Visibility != Visibility.Visible) return null;
+        var dpi = VisualTreeHelper.GetDpi(NotebookPaper);
+        const double renderScale = 0.75;
+        var bitmap = new RenderTargetBitmap(
+            Math.Max(1, (int)Math.Ceiling(width * dpi.DpiScaleX * renderScale)),
+            Math.Max(1, (int)Math.Ceiling(height * dpi.DpiScaleY * renderScale)),
+            96 * dpi.DpiScaleX * renderScale, 96 * dpi.DpiScaleY * renderScale, PixelFormats.Pbgra32);
+        bitmap.Render(NotebookPaper);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private void BeginNotebookPageTurn(RenderTargetBitmap? oldPage, bool backward)
+    {
+        if (oldPage is null) return;
+        var width = NotebookPaper.ActualWidth;
+        var height = NotebookPaper.ActualHeight;
+        if (width < 1 || height < 1) return;
+        var movingPage = backward ? CaptureNotebookPaper() : oldPage;
+        if (movingPage is null) return;
+        const double spine = 38;
+        var cropX = (int)Math.Round(spine * movingPage.DpiX / 96);
+        if (cropX >= movingPage.PixelWidth) return;
+        var face = new CroppedBitmap(movingPage,
+            new Int32Rect(cropX, 0, movingPage.PixelWidth - cropX, movingPage.PixelHeight));
+        face.Freeze();
+
+        NotebookTurnBackdrop.Source = backward ? oldPage : null;
+        NotebookTurnBackdrop.Visibility = backward ? Visibility.Visible : Visibility.Collapsed;
+        var cameraDistance = width * 1.8;
+        NotebookTurnViewport.Camera = new PerspectiveCamera(
+            new Point3D(width / 2, height / 2, cameraDistance), new Vector3D(0, 0, -1),
+            new Vector3D(0, 1, 0),
+            2 * Math.Atan(width / (2 * cameraDistance)) * 180 / Math.PI);
+        var mesh = new MeshGeometry3D
+        {
+            Positions = new Point3DCollection
+            {
+                new(spine, height, 0), new(width, height, 0),
+                new(spine, 0, 0), new(width, 0, 0)
+            },
+            TextureCoordinates = new PointCollection
+            {
+                new(0, 0), new(1, 0), new(0, 1), new(1, 1)
+            },
+            TriangleIndices = new Int32Collection { 0, 2, 1, 1, 2, 3 }
+        };
+        _notebookTurnRotation = new AxisAngleRotation3D(new Vector3D(0, 1, 0), backward ? 89 : 0);
+        var sheet = new GeometryModel3D(mesh,
+            new DiffuseMaterial(new ImageBrush(face) { Stretch = Stretch.Fill }))
+        {
+            Transform = new RotateTransform3D(_notebookTurnRotation, spine, height / 2, 0)
+        };
+        var scene = new Model3DGroup();
+        scene.Children.Add(new AmbientLight(Colors.White));
+        scene.Children.Add(sheet);
+        NotebookTurnViewport.Children.Clear();
+        NotebookTurnViewport.Children.Add(new ModelVisual3D { Content = scene });
+        NotebookPageTurnLayer.Visibility = Visibility.Visible;
+        _isNotebookTurning = true;
+
+        var animation = new DoubleAnimation(backward ? 89 : 0, backward ? 0 : 89,
+            TimeSpan.FromMilliseconds(620))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+        };
+        var shade = new DoubleAnimationUsingKeyFrames();
+        shade.KeyFrames.Add(new LinearDoubleKeyFrame(0.08, KeyTime.FromPercent(0)));
+        shade.KeyFrames.Add(new LinearDoubleKeyFrame(0.35, KeyTime.FromPercent(0.55)));
+        shade.KeyFrames.Add(new LinearDoubleKeyFrame(0.06, KeyTime.FromPercent(1)));
+        shade.Duration = animation.Duration;
+        animation.Completed += (_, _) => EndNotebookPageTurn();
+        NotebookSpineShade.BeginAnimation(OpacityProperty, shade);
+        _notebookTurnRotation.BeginAnimation(AxisAngleRotation3D.AngleProperty, animation);
+    }
+
+    private void EndNotebookPageTurn()
+    {
+        NotebookPageTurnLayer.Visibility = Visibility.Collapsed;
+        _notebookTurnRotation?.BeginAnimation(AxisAngleRotation3D.AngleProperty, null);
+        NotebookSpineShade.BeginAnimation(OpacityProperty, null);
+        NotebookTurnViewport.Children.Clear();
+        NotebookTurnBackdrop.Source = null;
+        _notebookTurnRotation = null;
+        _isNotebookTurning = false;
     }
 
     private void NotebookWeatherToggle_Click(object sender, RoutedEventArgs e) =>
@@ -172,8 +275,11 @@ public partial class MainWindow
 
     private void NotebookAdd_Click(object sender, RoutedEventArgs e)
     {
+        if (_isNotebookTurning) return;
+        var oldPage = CaptureNotebookPaper();
         _notebookStore.AddPage();
         RefreshNotebookPage();
+        BeginNotebookPageTurn(oldPage, backward: false);
         NotebookBodyInput.Focus();
         ShowNotebookToast("新的一页已建立。");
         _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
@@ -181,6 +287,7 @@ public partial class MainWindow
 
     private void NotebookDelete_Click(object sender, RoutedEventArgs e)
     {
+        if (_isNotebookTurning) return;
         var page = _notebookStore.CurrentPage;
         if (!string.IsNullOrWhiteSpace(page.Body))
         {

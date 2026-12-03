@@ -394,7 +394,7 @@
                     <Border Background="#F2E9D5" CornerRadius="25">
                         <Border.RenderTransform><TranslateTransform X="5" Y="6" /></Border.RenderTransform>
                     </Border>
-                    <Border BorderBrush="#E9DCC1" BorderThickness="1" CornerRadius="25" MinHeight="700" Padding="30,51,32,24">
+                    <Border x:Name="NotebookPaper" BorderBrush="#E9DCC1" BorderThickness="1" CornerRadius="25" MinHeight="700" Padding="30,51,32,24">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                 <GradientStop Color="#FEF9EA" Offset="0" />
@@ -452,6 +452,18 @@
                             </Grid>
                         </Grid>
                     </Border>
+                    <Grid x:Name="NotebookPageTurnLayer" Visibility="Collapsed" ClipToBounds="True" IsHitTestVisible="False" Panel.ZIndex="1">
+                        <Image x:Name="NotebookTurnBackdrop" Stretch="Fill" Visibility="Collapsed" />
+                        <Viewport3D x:Name="NotebookTurnViewport" IsHitTestVisible="False" />
+                        <Border x:Name="NotebookSpineShade" Width="20" Margin="38,0,0,0" HorizontalAlignment="Left" Opacity="0">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#5535473D" Offset="0" />
+                                    <GradientStop Color="#0035473D" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                    </Grid>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,20,0,0" Panel.ZIndex="2">
                         <Ellipse Width="3" Height="3" Fill="#BF995C" Margin="0,0,6,0" />
                         <Border Width="26" Height="3" CornerRadius="2" Background="#BF995C" />
