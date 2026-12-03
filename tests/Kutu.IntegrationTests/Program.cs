@@ -377,13 +377,13 @@ try
                 "最新 GitHub 更新包优先使用 ZIP");
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_TEST") == "1")
         {
-            Check(liveUpdate.Mirrors.Any(mirror => mirror.Source == "Gitee" && mirror.IsZip),
+            Check(liveUpdate!.Mirrors.Any(mirror => mirror.Source == "Gitee" && mirror.IsZip),
                 "最新更新包可从 Gitee 发现");
             Check(liveUpdate.PreferredSource == "Gitee", "真实更新默认优先 Gitee");
         }
         if (Environment.GetEnvironmentVariable("KUTU_LIVE_GITEE_DOWNLOAD") == "1")
         {
-            var giteeMirror = liveUpdate.Mirrors.Single(mirror => mirror.Source == "Gitee");
+            var giteeMirror = liveUpdate!.Mirrors.Single(mirror => mirror.Source == "Gitee");
             var giteeExe = await new ReleaseUpdater(liveClient).DownloadAsync(giteeMirror,
                 destinationDirectory: Path.Combine(scratch, "live-gitee-update"));
             Check(new FileInfo(giteeExe).Length > 100_000_000,

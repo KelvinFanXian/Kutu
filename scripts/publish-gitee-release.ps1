@@ -50,11 +50,26 @@ foreach ($asset in @($zip, $checksum)) {
         Write-Host "Already on Gitee: $($asset.Name)"
         continue
     }
-    Invoke-RestMethod -Uri $uploadUrl -Method Post -Headers $headers -TimeoutSec 300 -Form @{
-        access_token = $env:GITEE_TOKEN
-        file = $asset
-    } | Out-Null
-    Write-Host "Uploaded to Gitee: $($asset.Name)"
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        Write-Host "Uploading to Gitee: $($asset.Name) (attempt $attempt)"
+        try {
+            Invoke-RestMethod -Uri $uploadUrl -Method Post -Headers $headers -TimeoutSec 1200 -Form @{
+                access_token = $env:GITEE_TOKEN
+                file = $asset
+            } | Out-Null
+        }
+        catch {
+            # A timed-out response may still have completed on Gitee.
+            $currentAssets = Invoke-RestMethod -Uri $uploadUrl -Headers $headers -TimeoutSec 30
+            if (-not ($currentAssets | Where-Object { $_.name -eq $asset.Name -and $_.size -eq $asset.Length })) {
+                if ($attempt -eq 2) { throw }
+                Write-Warning "Gitee upload did not complete; retrying $($asset.Name)."
+                continue
+            }
+        }
+        Write-Host "Uploaded to Gitee: $($asset.Name)"
+        break
+    }
 }
 $publishedAssets = Invoke-RestMethod -Uri $uploadUrl -Headers $headers -TimeoutSec 30
 foreach ($asset in @($zip, $checksum)) {
