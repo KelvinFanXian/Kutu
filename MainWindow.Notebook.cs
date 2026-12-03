@@ -5,6 +5,8 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Navigation;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -29,6 +31,7 @@ public partial class MainWindow
 
     private void InitializeNotebook()
     {
+        PreviewKeyDown += NotebookWindow_PreviewKeyDown;
         _notebookToastTimer.Tick += (_, _) =>
         {
             _notebookToastTimer.Stop();
@@ -74,7 +77,8 @@ public partial class MainWindow
         {
             var page = _notebookStore.CurrentPage;
             var pages = _notebookStore.Pages;
-            NotebookPaperPageText.Text = $"NO. {(_notebookStore.SelectedIndex + 1):D3}";
+            NotebookPageJumpToggleButton.Content = $"NO. {(_notebookStore.SelectedIndex + 1):D3}";
+            NotebookJumpCountText.Text = $"共 {pages.Count} 页";
             NotebookPreviousButton.IsEnabled = _notebookStore.SelectedIndex > 0;
             NotebookNextButton.IsEnabled = _notebookStore.SelectedIndex < pages.Count - 1;
             NotebookDateText.Text = page.CreatedUtc.ToLocalTime().ToString("yyyy/MM/dd ddd",
@@ -101,6 +105,57 @@ public partial class MainWindow
 
     private void NotebookPrevious_Click(object sender, RoutedEventArgs e) => GoToNotebookPage(_notebookStore.SelectedIndex - 1);
     private void NotebookNext_Click(object sender, RoutedEventArgs e) => GoToNotebookPage(_notebookStore.SelectedIndex + 1);
+
+    private void NotebookWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Handled || NotebookPage.Visibility != Visibility.Visible || !IsActive ||
+            Keyboard.Modifiers != ModifierKeys.None || NotebookPageJumpPopup.IsOpen ||
+            NotebookWeatherPopup.IsOpen ||
+            Keyboard.FocusedElement is TextBoxBase or ComboBox or PasswordBox) return;
+
+        if (e.Key == Key.Left) GoToNotebookPage(_notebookStore.SelectedIndex - 1);
+        else if (e.Key == Key.Right) GoToNotebookPage(_notebookStore.SelectedIndex + 1);
+        else return;
+        e.Handled = true;
+    }
+
+    private void NotebookPageJumpToggle_Click(object sender, RoutedEventArgs e)
+    {
+        NotebookPageJumpPopup.IsOpen = !NotebookPageJumpPopup.IsOpen;
+        if (!NotebookPageJumpPopup.IsOpen) return;
+        NotebookPageJumpInput.Text = (_notebookStore.SelectedIndex + 1).ToString(CultureInfo.InvariantCulture);
+        NotebookPageJumpStatusText.Text = "";
+        NotebookPageJumpInput.Focus();
+        NotebookPageJumpInput.SelectAll();
+    }
+
+    private void NotebookPageJumpInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) NotebookPageJump_Click(sender, e);
+        else if (e.Key == Key.Escape)
+        {
+            NotebookPageJumpPopup.IsOpen = false;
+            NotebookPageJumpToggleButton.Focus();
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    private void NotebookPageJump_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(NotebookPageJumpInput.Text.Trim(), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var pageNumber) ||
+            pageNumber < 1 || pageNumber > _notebookStore.Pages.Count)
+        {
+            NotebookPageJumpStatusText.Text = $"请输入 1–{_notebookStore.Pages.Count} 的页码。";
+            NotebookPageJumpInput.Focus();
+            NotebookPageJumpInput.SelectAll();
+            return;
+        }
+        GoToNotebookPage(pageNumber - 1);
+        NotebookPageJumpPopup.IsOpen = false;
+        NotebookPageJumpToggleButton.Focus();
+    }
 
     private void GoToNotebookPage(int index)
     {

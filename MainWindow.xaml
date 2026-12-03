@@ -45,6 +45,17 @@
                 <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#688071" /></Trigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="NotebookPageNumberButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#797566" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontFamily" Value="Georgia" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#A47B41" /></Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="White" />
             <Setter Property="CornerRadius" Value="12" />
@@ -405,12 +416,28 @@
                             <Grid Grid.Column="1" Margin="14,0,0,0">
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="90" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <Border Grid.Row="0" BorderBrush="#D6BC8C" BorderThickness="0,0,0,1" Padding="0,0,0,16" Margin="0,0,0,20">
-                                    <DockPanel LastChildFill="True">
+                                    <DockPanel LastChildFill="False">
                                         <TextBlock x:Name="NotebookDateText" DockPanel.Dock="Right" Foreground="#797566" FontFamily="Georgia, SimSun" FontSize="14" Margin="12,0,0,0" />
                                         <TextBlock x:Name="NotebookWeatherText" DockPanel.Dock="Right" Foreground="#797566" FontFamily="Georgia, SimSun" FontSize="14" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock x:Name="NotebookPaperPageText" Foreground="#797566" FontFamily="Georgia" FontSize="16" FontWeight="SemiBold" />
+                                        <Button x:Name="NotebookPageJumpToggleButton" DockPanel.Dock="Left" Click="NotebookPageJumpToggle_Click" Style="{StaticResource NotebookPageNumberButton}" ToolTip="点击页码，跳到指定页" AutomationProperties.Name="跳转到指定笔记页" />
                                     </DockPanel>
                                 </Border>
+                                <Popup x:Name="NotebookPageJumpPopup" Grid.Row="0" PlacementTarget="{Binding ElementName=NotebookPageJumpToggleButton}" Placement="Bottom" VerticalOffset="8" StaysOpen="False" AllowsTransparency="True">
+                                    <Border Background="#FFF9EA" BorderBrush="#D9C5A1" BorderThickness="1" CornerRadius="12" Padding="14" Width="196">
+                                        <Border.Effect><DropShadowEffect Color="#405348" BlurRadius="12" ShadowDepth="4" Opacity="0.2" /></Border.Effect>
+                                        <StackPanel>
+                                            <TextBlock Text="翻到哪一页？" Foreground="#4A6357" FontSize="13" Margin="0,0,0,9" />
+                                            <DockPanel LastChildFill="False">
+                                                <TextBlock Text="第" VerticalAlignment="Center" Foreground="#797566" Margin="0,0,6,0" />
+                                                <TextBox x:Name="NotebookPageJumpInput" Width="62" Height="32" MaxLength="6" TextAlignment="Center" VerticalContentAlignment="Center" BorderBrush="#D9C5A1" Background="#FFFCF3" Foreground="#35473D" FontFamily="Georgia" FontSize="15" KeyDown="NotebookPageJumpInput_KeyDown" AutomationProperties.Name="要跳转的页码" />
+                                                <TextBlock Text="页" VerticalAlignment="Center" Foreground="#797566" Margin="6,0,8,0" />
+                                                <Button Content="翻页" Click="NotebookPageJump_Click" Background="#4A6357" Foreground="#FFF9EA" Padding="9,5" FontSize="12" ToolTip="也可以按 Enter" />
+                                            </DockPanel>
+                                            <TextBlock x:Name="NotebookJumpCountText" Foreground="#8A866F" FontSize="11" Margin="0,9,0,0" />
+                                            <TextBlock x:Name="NotebookPageJumpStatusText" Foreground="#A45D45" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
                                 <TextBlock Grid.Row="1" Text="·   ·   ·" FontFamily="Georgia" FontSize="18" Foreground="#BF995C" VerticalAlignment="Bottom" Margin="0,0,0,4" />
                                 <Grid Grid.Row="2" MinHeight="430">
                                     <Grid.Background>
