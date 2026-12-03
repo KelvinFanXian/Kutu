@@ -15,7 +15,7 @@ namespace Kutu;
 
 public partial class MainWindow : Window
 {
-    private enum KutuPage { FileShare, RemoteDesktop, ClipboardHistory, SharedSnippets }
+    private enum KutuPage { FileShare, RemoteDesktop, ClipboardHistory, SharedSnippets, Notebook }
     private ShareServer? _server;
     private string? _folder;
     private bool _busy;
@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => _server?.Dispose();
         InitializeClipboardHistory();
         InitializeSharedSnippets();
+        InitializeNotebook();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
         InitializeAutoStart();
         RemoteTargetInput.Text = RemoteDesktopTools.LoadLastTarget(RemoteSettingsDirectory) ?? "";
@@ -63,10 +64,13 @@ public partial class MainWindow : Window
         RemoteDesktopPage.Visibility = page == KutuPage.RemoteDesktop ? Visibility.Visible : Visibility.Collapsed;
         ClipboardHistoryPage.Visibility = page == KutuPage.ClipboardHistory ? Visibility.Visible : Visibility.Collapsed;
         SharedSnippetsPage.Visibility = page == KutuPage.SharedSnippets ? Visibility.Visible : Visibility.Collapsed;
+        NotebookPage.Visibility = page == KutuPage.Notebook ? Visibility.Visible : Visibility.Collapsed;
+        if (page != KutuPage.Notebook) NotebookToast.Visibility = Visibility.Collapsed;
         SetNavSelection(FileShareNavButton, page == KutuPage.FileShare);
         SetNavSelection(RemoteDesktopNavButton, page == KutuPage.RemoteDesktop);
         SetNavSelection(ClipboardHistoryNavButton, page == KutuPage.ClipboardHistory);
         SetNavSelection(SharedSnippetsNavButton, page == KutuPage.SharedSnippets);
+        SetNavSelection(NotebookNavButton, page == KutuPage.Notebook);
     }
 
     private static void SetNavSelection(Button button, bool selected)

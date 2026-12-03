@@ -1,6 +1,12 @@
 # Kutu 架构与安全设计
 
-WPF 主窗口以左侧导航打开文件分享、远程桌面、剪贴历史和共享词条四个页面。`Features/FileShare` 包含文件分享服务与网卡检测；`Features/RemoteDesktop` 处理本机检查与系统客户端；`Features/ClipboardHistory` 保存本机纯文本历史；`Features/SharedSnippets` 提供局域网页面和词条存储。远程桌面会话和凭据由 Windows 处理。
+WPF 主窗口以左侧导航打开文件分享、远程桌面、剪贴历史、共享词条和纸页笔记。`Features/FileShare` 包含文件分享服务与网卡检测；`Features/RemoteDesktop` 处理本机检查与系统客户端；`Features/ClipboardHistory` 保存本机纯文本历史；`Features/SharedSnippets` 提供局域网页面和词条存储；`Features/Notebook` 保存本机纸页与天气。远程桌面会话和凭据由 Windows 处理。
+
+## 纸页笔记
+
+`NotebookStore` 在 `%LOCALAPPDATA%\Kutu\Notebook\pages.json` 中保存每页正文、创建时间、天气与当前页码。编辑合并写入，文件先写临时副本再原子替换；损坏文件会保留恢复副本。纸页不需要命名，右侧书签放新建、翻页、天气、删除和打开目录的图标，操作说明由悬停提示提供。
+
+新页默认查询成都天气；用户也可主动通过 Windows 定位查询当前位置，或输入城市。Open-Meteo 只接收查询所需的大致位置或城市，不接收笔记正文。首次打开时从字体作者站点取得簪花小楷，并用固定 SHA-256 校验后缓存在笔记目录；字库不进入仓库或更新包，断网时使用系统楷体。下载、定位或天气失败均不阻止写字。
 
 `Features/Startup` 在当前用户的 Windows `Run` 项登记程序完整路径，并用 `Software\Kutu` 保存用户的开关选择。未保存过选择时默认开启；后续启动按已保存选择同步启动项。登录自启只打开窗口，不启动分享服务。
 

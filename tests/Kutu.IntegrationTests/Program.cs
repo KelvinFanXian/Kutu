@@ -8,6 +8,7 @@ using Kutu.Features.RemoteDesktop;
 using Kutu.Features.ClipboardHistory;
 using Kutu.Features.SharedSnippets;
 using Kutu.Features.Startup;
+using Kutu.Features.Notebook;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.IO.Compression;
@@ -102,6 +103,43 @@ try
     await largeHistory.FlushAsync();
     Check(new ClipboardHistoryStore(largeHistoryPath, totalTextLimit: 300_000).Count == 0,
           "单条删除在重启后保持生效");
+
+    var notebookPath = Path.Combine(scratch, "notebook", "pages.json");
+    var notebook = new NotebookStore(notebookPath);
+    Check(notebook.Pages.Count == 1 && notebook.CurrentPage.Body == "" && notebook.SelectedIndex == 0,
+        "纸页笔记首次打开显示空白页");
+    notebook.UpdateBody("今天的记录\n第二行");
+    notebook.AddPage();
+    notebook.UpdateBody("下一页内容");
+    notebook.RememberCity("成都");
+    Check(notebook.SelectPage(0) && notebook.CurrentPage.Body.Contains("第二行") &&
+          !notebook.SelectPage(-1), "纸页笔记可翻页且不会跳到无效页码");
+    var weatherJson = JsonDocument.Parse("""
+        {"current":{"weather_code":2},"daily":{"temperature_2m_min":[7.4],"temperature_2m_max":[13.2]}}
+        """);
+    var sampleWeather = NotebookWeatherService.ParseForecast(weatherJson.RootElement, "成都");
+    notebook.UpdateWeather(notebook.CurrentPage.Id, sampleWeather);
+    await notebook.FlushAsync();
+    var reopenedNotebook = new NotebookStore(notebookPath);
+    Check(reopenedNotebook.Pages.Count == 2 && reopenedNotebook.SelectedIndex == 0 &&
+          reopenedNotebook.CurrentPage.Body == "今天的记录\n第二行" &&
+          reopenedNotebook.CurrentPage.Weather?.City == "成都" &&
+          reopenedNotebook.LastCity == "成都", "纸页笔记自动保存正文、页码与天气");
+    Check(sampleWeather.Condition == "多云" && sampleWeather.LowCelsius == 7 &&
+          sampleWeather.HighCelsius == 13, "天气代码与温度范围正确显示");
+    reopenedNotebook.DeleteCurrentPage();
+    await reopenedNotebook.FlushAsync();
+    Check(new NotebookStore(notebookPath).Pages.Single().Body == "下一页内容",
+        "删除当前页后保留其余笔记并持久化");
+    reopenedNotebook.DeleteCurrentPage();
+    await reopenedNotebook.FlushAsync();
+    Check(new NotebookStore(notebookPath).Pages.Single().Body == "",
+        "删除最后一页时保留空白页");
+    File.WriteAllText(notebookPath, "{broken json", Encoding.UTF8);
+    var damagedNotebook = new NotebookStore(notebookPath);
+    Check(damagedNotebook.LoadWarning is not null && damagedNotebook.Pages.Count == 1 &&
+          Directory.GetFiles(Path.GetDirectoryName(notebookPath)!, "pages-recovery-*.json").Length == 1,
+        "损坏的笔记文件保留恢复副本，不阻止打开空白页");
 
     var snippetPath = Path.Combine(scratch, "shared-snippets.json");
     var snippetStore = new SharedSnippetStore(snippetPath, capacity: 3);

@@ -2,9 +2,9 @@
 
 # Kutu
 
-Kutu（酷 tool）是面向 Windows 的原生桌面小工具。现在可以分享文件、保存本机纯文本剪贴板历史、在局域网共享文字词条，也能辅助 Windows 远程桌面连接。后续功能会按实际需求逐步加入。
+Kutu（酷 tool）是面向 Windows 的原生桌面小工具。现在可以分享文件、保存本机纯文本剪贴板历史、在局域网共享文字词条、写本机纸页笔记，也能辅助 Windows 远程桌面连接。后续功能会按实际需求逐步加入。
 
-窗口左侧的导航分别打开“文件分享”“远程桌面”“剪贴历史”和“共享词条”页面。远程桌面页用两个 Tab 区分连接方向。网络共享目前仅面向可信任的局域网；IPv6 外网访问尚未开放。
+窗口左侧的导航分别打开“文件分享”“远程桌面”“剪贴历史”“共享词条”和“纸页笔记”页面。远程桌面页用两个 Tab 区分连接方向。网络共享目前仅面向可信任的局域网；IPv6 外网访问尚未开放。
 
 代码同步到 [GitHub](https://github.com/KelvinFanXian/Kutu) 和 [Gitee](https://gitee.com/KelvinFan/kutu)，方便国内外访问。日常开发在 `main` 上进行，每次提交后推送两个仓库；应用内更新会检查两边已发布的更新包。
 
@@ -18,7 +18,7 @@ git push gitee main
 
 本地远端配置保存在 `.git/config`，不会随代码提交；从 Gitee 克隆时请先核对并调整两个远端名称。
 
-> 当前处于首版开发与验证阶段。尚未发布可供普通用户下载的安装包。
+> Windows x64 单文件程序通过 [GitHub Releases](https://github.com/KelvinFanXian/Kutu/releases) 发布；应用内更新优先使用 Gitee 镜像。
 
 ## 使用场景
 
@@ -137,6 +137,35 @@ sequenceDiagram
     Browser->>Server: 分页读取匹配词条
     Server-->>Browser: 返回最新词条
 ```
+
+### 用例六：在纸页上写一段话
+
+```mermaid
+sequenceDiagram
+    actor User as 写笔记的人
+    participant App as Kutu 纸页笔记
+    participant Store as 本机笔记文件
+    participant Windows as Windows 定位
+    participant Weather as Open-Meteo
+    User->>App: 打开纸页，直接写短句
+    App->>Store: 合并编辑并自动保存
+    User->>App: 点击右侧书签的新建或翻页图标
+    App->>Store: 保存当前页与页码
+    App->>Weather: 新页默认查询成都天气
+    Weather-->>App: 返回天气和温度
+    opt 用户希望记录当前位置
+        User->>App: 点击书签天气图标，再点使用当前位置
+        App->>Windows: 请求一次位置
+        Windows-->>App: 返回大致坐标
+        App->>Weather: 查询当地天气
+        Weather-->>App: 返回天气和温度
+    end
+    App->>Store: 将天气写入当前页
+```
+
+纸页采用 [Kote](https://github.com/KelvinFanXian/Kote) 的纸本视觉：浅色纸张、封底叠页、装订孔、横线和侧边书签。笔记不需要文件名或标题，内容只保存在本机。图标悬停可看操作提示；保存结果以短暂提示条显示。
+
+第一次打开纸页时，Kutu 从[字体作者官网](https://www.sentyfont.com/floral.htm)下载簪花小楷，校验后缓存在本机笔记目录；以后离线使用。字体仅用于显示，笔记内容仍以普通文本保存。作者提供个人非商业使用免费下载；字体文件不放入本仓库或公开安装包。下载失败时暂用系统楷体，下次启动会重试。
 
 ## 使用方法
 
