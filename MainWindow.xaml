@@ -477,7 +477,7 @@
                                 <Button x:Name="NotebookCityWeatherButton" Content="按城市查询" Click="NotebookWeather_Click" Style="{StaticResource SecondaryButton}" ToolTip="按输入的城市查询天气并记录到本页" Margin="0,0,0,7" />
                                 <Button Content="定位设置" Click="NotebookLocationSettings_Click" Style="{StaticResource SecondaryButton}" ToolTip="定位不可用时打开 Windows 定位设置" />
                                 <TextBlock x:Name="NotebookWeatherStatusText" Foreground="#60766A" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
-                                <TextBlock Margin="0,8,0,0" FontSize="11"><Hyperlink NavigateUri="https://open-meteo.com/en/licence" RequestNavigate="NotebookWeatherSource_RequestNavigate">天气来源：Open-Meteo</Hyperlink></TextBlock>
+                                <TextBlock Margin="0,8,0,0" FontSize="11">天气来源：<Hyperlink NavigateUri="https://open-meteo.com/en/licence" RequestNavigate="NotebookWeatherSource_RequestNavigate">Open-Meteo</Hyperlink> · <Hyperlink NavigateUri="https://wttr.in" RequestNavigate="NotebookWeatherSource_RequestNavigate">wttr.in</Hyperlink></TextBlock>
                             </StackPanel>
                             </Border>
                         </Popup>

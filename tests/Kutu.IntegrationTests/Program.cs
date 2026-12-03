@@ -127,6 +127,26 @@ try
           reopenedNotebook.LastCity == "成都", "纸页笔记自动保存正文、页码与天气");
     Check(sampleWeather.Condition == "多云" && sampleWeather.LowCelsius == 7 &&
           sampleWeather.HighCelsius == 13, "天气代码与温度范围正确显示");
+    using (var hazeJson = JsonDocument.Parse("""
+        {"current_condition":[{"weatherCode":"149"}],"weather":[{"mintempC":"12","maxtempC":"19"}]}
+        """))
+        Check(NotebookWeatherService.ParseWttr(hazeJson.RootElement, "成都").Condition == "霾",
+            "备用来源的霾天气代码正确显示");
+    using (var unknownJson = JsonDocument.Parse("""
+        {"current_condition":[{"weatherCode":"999"}],"weather":[{"mintempC":"12","maxtempC":"19"}]}
+        """))
+    {
+        var rejected = false;
+        try { NotebookWeatherService.ParseWttr(unknownJson.RootElement, "成都"); }
+        catch (JsonException) { rejected = true; }
+        Check(rejected, "无法识别的天气不写入笔记");
+    }
+    using (var weatherClient = new HttpClient(new WeatherFallbackHandler()))
+    {
+        var fallback = await new NotebookWeatherService(weatherClient).FetchBestAsync("成都");
+        Check(fallback.Weather is { Source: "wttr.in", Condition: "多云", LowCelsius: 12, HighCelsius: 19 },
+            "两个天气来源并行请求，主来源失败时采用备用来源");
+    }
     reopenedNotebook.DeleteCurrentPage();
     await reopenedNotebook.FlushAsync();
     Check(new NotebookStore(notebookPath).Pages.Single().Body == "下一页内容",
@@ -428,6 +448,35 @@ sealed class FixedResponseHandler(byte[] bytes) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+}
+
+sealed class WeatherFallbackHandler : HttpMessageHandler
+{
+    private readonly TaskCompletionSource _backupStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _primaryFailed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        if (request.RequestUri!.Host == "wttr.in")
+        {
+            _backupStarted.TrySetResult();
+            await _primaryFailed.Task.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"current_condition":[{"weatherCode":"116"}],"weather":[{"mintempC":"12","maxtempC":"19"}]}
+                    """)
+            };
+        }
+        if (request.RequestUri.Host == "geocoding-api.open-meteo.com")
+        {
+            await _backupStarted.Task.WaitAsync(cancellationToken);
+            _primaryFailed.TrySetResult();
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }
+        throw new Exception("Unexpected weather URL: " + request.RequestUri);
+    }
 }
 
 sealed class DualSourceHandler(byte[] zipBytes, bool failGiteeDownload = false,

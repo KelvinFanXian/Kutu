@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Kutu.Features.Notebook;
 
 internal sealed record NotebookWeather(string City, string Condition, int LowCelsius, int HighCelsius,
-    DateTimeOffset ObservedUtc);
+    DateTimeOffset ObservedUtc, string Source = "Open-Meteo");
 
 internal sealed record NotebookPage(Guid Id, string Body, DateTimeOffset CreatedUtc,
     NotebookWeather? Weather = null)

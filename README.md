@@ -146,7 +146,8 @@ sequenceDiagram
     participant App as Kutu 纸页笔记
     participant Store as 本机笔记文件
     participant Windows as Windows 定位
-    participant Weather as Open-Meteo
+    participant Meteo as Open-Meteo
+    participant Wttr as wttr.in
     User->>App: 打开纸页，直接写短句
     App->>Store: 合并编辑并自动保存
     User->>App: 点击右侧书签的新建或翻页图标
@@ -159,14 +160,21 @@ sequenceDiagram
         User->>App: 按左键或右键翻页
         App->>Store: 记住当前页码
     end
-    App->>Weather: 新页默认查询成都天气
-    Weather-->>App: 返回天气和温度
+    par 并行查询
+        App->>Meteo: 查询成都天气
+    and 独立备用来源
+        App->>Wttr: 查询成都天气
+    end
+    Meteo-->>App: 返回天气或失败
+    Wttr-->>App: 返回天气或失败
+    App->>Store: 保存先成功的结果；双失败后稍后重试
     opt 用户希望记录当前位置
         User->>App: 点击书签天气图标，再点使用当前位置
         App->>Windows: 请求一次位置
         Windows-->>App: 返回大致坐标
-        App->>Weather: 查询当地天气
-        Weather-->>App: 返回天气和温度
+        App->>Meteo: 查询当地天气
+        App->>Wttr: 同时查询当地天气
+        App->>Store: 保存先成功的结果
     end
     App->>Store: 将天气写入当前页
 ```

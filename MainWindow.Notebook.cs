@@ -25,8 +25,10 @@ public partial class MainWindow
     private readonly NotebookStore _notebookStore = new(Path.Combine(NotebookDirectory, "pages.json"));
     private readonly NotebookWeatherService _notebookWeather = new(NotebookWeatherClient);
     private readonly DispatcherTimer _notebookToastTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
+    private readonly DispatcherTimer _notebookWeatherRetryTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private bool _renderingNotebook = true;
-    private readonly HashSet<Guid> _defaultWeatherAttempts = [];
+    private readonly HashSet<Guid> _weatherLoading = [];
+    private readonly Dictionary<Guid, DateTimeOffset> _weatherRetryAfter = [];
     private bool _notebookServicesStarted;
 
     private void InitializeNotebook()
@@ -36,6 +38,11 @@ public partial class MainWindow
         {
             _notebookToastTimer.Stop();
             NotebookToast.Visibility = Visibility.Collapsed;
+        };
+        _notebookWeatherRetryTimer.Tick += (_, _) =>
+        {
+            if (NotebookPage.Visibility == Visibility.Visible)
+                _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
         };
         _notebookStore.Saved += () => Dispatcher.BeginInvoke(() => ShowNotebookToast("已自动保存到这台电脑。"));
         _notebookStore.SaveFailed += _ => Dispatcher.BeginInvoke(() =>
@@ -54,11 +61,12 @@ public partial class MainWindow
     {
         ShowPage(KutuPage.Notebook);
         RefreshNotebookPage();
+        _notebookWeatherRetryTimer.Start();
+        _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
         if (_notebookServicesStarted) return;
         _notebookServicesStarted = true;
         if (_notebookStore.LoadWarning is { } warning) ShowNotebookToast(warning);
         _ = EnsureNotebookFontAsync();
-        _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
     }
 
     private void ShowNotebookToast(string message)
@@ -83,12 +91,7 @@ public partial class MainWindow
             NotebookNextButton.IsEnabled = _notebookStore.SelectedIndex < pages.Count - 1;
             NotebookDateText.Text = page.CreatedUtc.ToLocalTime().ToString("yyyy/MM/dd ddd",
                 CultureInfo.GetCultureInfo("zh-CN"));
-            NotebookWeatherText.Text = page.Weather is { } weather
-                ? $"{weather.Condition} {weather.LowCelsius}–{weather.HighCelsius}°C"
-                : "";
-            NotebookWeatherText.ToolTip = page.Weather is { } savedWeather
-                ? $"{savedWeather.City} · 记录于 {savedWeather.ObservedUtc.ToLocalTime():yyyy/MM/dd HH:mm} · 来源 Open-Meteo"
-                : "可在右侧记录天气";
+            RefreshNotebookWeatherHeader();
             NotebookBodyInput.Text = page.Body;
             NotebookBodyHint.Visibility = string.IsNullOrEmpty(page.Body) ? Visibility.Visible : Visibility.Collapsed;
             NotebookWeatherStatusText.Text = "";
@@ -159,7 +162,9 @@ public partial class MainWindow
 
     private void GoToNotebookPage(int index)
     {
-        if (_notebookStore.SelectPage(index)) RefreshNotebookPage();
+        if (!_notebookStore.SelectPage(index)) return;
+        RefreshNotebookPage();
+        _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
     }
 
     private void NotebookWeatherToggle_Click(object sender, RoutedEventArgs e) =>
@@ -186,6 +191,7 @@ public partial class MainWindow
         _notebookStore.DeleteCurrentPage();
         RefreshNotebookPage();
         ShowNotebookToast("这一页已删除。");
+        _ = LoadDefaultNotebookWeatherAsync(_notebookStore.CurrentPage.Id);
     }
 
     private void NotebookOpenFolder_Click(object sender, RoutedEventArgs e)
@@ -278,19 +284,60 @@ public partial class MainWindow
 
     private async Task LoadDefaultNotebookWeatherAsync(Guid pageId)
     {
-        if (!_defaultWeatherAttempts.Add(pageId) ||
-            _notebookStore.Pages.Any(page => page.Id == pageId && page.Weather is not null)) return;
+        if (!_notebookStore.Pages.Any(page => page.Id == pageId && NeedsNotebookWeather(page.Weather)) ||
+            _weatherLoading.Contains(pageId) ||
+            (_weatherRetryAfter.TryGetValue(pageId, out var retryAfter) && retryAfter > DateTimeOffset.UtcNow)) return;
+
+        _weatherLoading.Add(pageId);
+        if (_notebookStore.CurrentPage.Id == pageId) RefreshNotebookWeatherHeader();
         try
         {
-            var result = await _notebookWeather.FetchAsync("成都");
-            if (result.Weather is null ||
-                !_notebookStore.Pages.Any(page => page.Id == pageId && page.Weather is null)) return;
-            RecordNotebookWeather(pageId, result.Weather);
+            var result = await _notebookWeather.FetchBestAsync("成都");
+            if (result.Weather is { } weather)
+            {
+                _weatherRetryAfter.Remove(pageId);
+                if (_notebookStore.Pages.Any(page => page.Id == pageId && NeedsNotebookWeather(page.Weather)))
+                    RecordNotebookWeather(pageId, weather);
+            }
+            else if (_notebookStore.Pages.Any(page => page.Id == pageId && NeedsNotebookWeather(page.Weather)))
+                MarkDefaultNotebookWeatherUnavailable(pageId);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
         {
-            if (_notebookStore.CurrentPage.Id == pageId)
-                NotebookWeatherStatusText.Text = "成都天气暂时无法获取，可稍后在右侧重试。";
+            if (_notebookStore.Pages.Any(page => page.Id == pageId && NeedsNotebookWeather(page.Weather)))
+                MarkDefaultNotebookWeatherUnavailable(pageId);
+        }
+        finally
+        {
+            _weatherLoading.Remove(pageId);
+            if (_notebookStore.CurrentPage.Id == pageId) RefreshNotebookWeatherHeader();
+        }
+    }
+
+    private static bool NeedsNotebookWeather(NotebookWeather? weather) =>
+        weather is null || weather.Condition == "天气未知";
+
+    private void MarkDefaultNotebookWeatherUnavailable(Guid pageId)
+    {
+        var firstFailure = !_weatherRetryAfter.ContainsKey(pageId);
+        _weatherRetryAfter[pageId] = DateTimeOffset.UtcNow.AddMinutes(1);
+        if (firstFailure && _notebookStore.CurrentPage.Id == pageId)
+            ShowNotebookToast("成都天气暂时无法获取，稍后会自动重试。");
+    }
+
+    private void RefreshNotebookWeatherHeader()
+    {
+        var page = _notebookStore.CurrentPage;
+        if (page.Weather is { } weather && !NeedsNotebookWeather(weather))
+        {
+            NotebookWeatherText.Text = $"{weather.Condition} {weather.LowCelsius}–{weather.HighCelsius}°C";
+            NotebookWeatherText.ToolTip = $"{weather.City} · 记录于 {weather.ObservedUtc.ToLocalTime():yyyy/MM/dd HH:mm} · 来源 {weather.Source}";
+        }
+        else
+        {
+            NotebookWeatherText.Text = _weatherLoading.Contains(page.Id) ? "查询天气中…" :
+                _weatherRetryAfter.ContainsKey(page.Id) ? "天气暂不可用" : "天气待获取";
+            NotebookWeatherText.ToolTip = "默认查询成都天气；失败后自动重试，也可点右侧天气图标手动查询。";
         }
     }
 
@@ -303,7 +350,7 @@ public partial class MainWindow
         NotebookWeatherStatusText.Text = "正在查询天气…";
         try
         {
-            var result = await _notebookWeather.FetchAsync(city);
+            var result = await _notebookWeather.FetchBestAsync(city);
             if (result.Weather is null)
             {
                 NotebookWeatherStatusText.Text = result.Error ?? "未找到天气。";
@@ -339,7 +386,7 @@ public partial class MainWindow
                 return;
             }
             NotebookWeatherStatusText.Text = "已取得大致位置，正在查询天气…";
-            var result = await _notebookWeather.FetchCoordinatesAsync(location.Latitude!.Value,
+            var result = await _notebookWeather.FetchBestCoordinatesAsync(location.Latitude!.Value,
                 location.Longitude!.Value);
             if (result.Weather is null)
             {
@@ -363,7 +410,7 @@ public partial class MainWindow
     private void RecordNotebookWeather(Guid pageId, NotebookWeather weather)
     {
         _notebookStore.UpdateWeather(pageId, weather);
-        if (_notebookStore.CurrentPage.Id == pageId) RefreshNotebookPage();
+        if (_notebookStore.CurrentPage.Id == pageId) RefreshNotebookWeatherHeader();
     }
 
     private void NotebookLocationSettings_Click(object sender, RoutedEventArgs e)
