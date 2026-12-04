@@ -42,8 +42,12 @@ const entries = {
   scrollIntoView() {}
 };
 const previewRow = rows[60];
+Object.assign(previewRow.dataset, {
+  previewKind: 'image', previewUrl: '/_kutu/preview?path=picture.png', download: '/picture.png'
+});
 const thumbnail = { ...control(), dataset: { preview: '/_kutu/preview?path=picture.png' }, closest: () => previewRow };
 const previewAction = { ...control(), closest: () => previewRow };
+const previewTrigger = { ...control(), closest: () => previewRow, focus() { this.focused = true; } };
 previewRow.querySelector = selector => selector === 'time' ? previewRow.time
   : selector === '.thumbButton' ? thumbnail : { href: '/picture.png' };
 const stored = new Map();
@@ -69,6 +73,11 @@ const elements = {
   pageInfo: control(),
   previewDialog: { ...control(), showModal() { this.open = true; }, close() { this.open = false; } },
   previewImage: { ...control(), removeAttribute() {} },
+  previewFrame: { ...control(), removeAttribute() {} },
+  previewText: control(),
+  previewAudio: { ...control(), removeAttribute() {}, pause() {} },
+  previewVideo: { ...control(), removeAttribute() {}, pause() {} },
+  previewStatus: control(),
   previewTitle: control(),
   downloadPreview: control(),
   closePreview: control(),
@@ -82,7 +91,7 @@ const elements = {
 const document = {
   events: {},
   addEventListener(name, callback) { this.events[name] = callback; },
-  querySelectorAll: () => [thumbnail, previewAction],
+  querySelectorAll: () => [thumbnail, previewAction, previewTrigger],
   getElementById: id => {
     assert.ok(elements[id], `missing element ${id}`);
     return elements[id];
@@ -90,7 +99,7 @@ const document = {
   createElement: () => control()
 };
 const source = fs.readFileSync(path.join(__dirname, '..', 'Features', 'FileShare', 'Web', 'directory.js'), 'utf8');
-vm.runInNewContext(source, { document, localStorage, Intl, Date, Number, Set, URLSearchParams });
+vm.runInNewContext(source, { document, localStorage, Intl, Date, Number, Set, URLSearchParams, AbortController });
 
 assert.equal(rows.filter(row => !row.hidden).length, 1);
 assert.equal(elements.timeFilter.value, 'today');
@@ -170,7 +179,7 @@ elements.pageSize.value = '10';
 elements.sort.value = 'recent';
 elements.dateFrom.value = '';
 elements.dateTo.value = '';
-vm.runInNewContext(source, { document, localStorage, Intl, Date, Number, Set, URLSearchParams });
+vm.runInNewContext(source, { document, localStorage, Intl, Date, Number, Set, URLSearchParams, AbortController });
 assert.equal(elements.kind.value, 'image');
 assert.equal(elements.timeFilter.value, 'custom');
 assert.equal(elements.pageSize.value, '25');
@@ -185,6 +194,15 @@ assert.equal(elements.previewImage.src, '/_kutu/preview?path=picture.png');
 assert.equal(elements.downloadPreview.href, '/picture.png');
 elements.closePreview.events.click();
 assert.equal(elements.previewDialog.open, false);
+previewRow.dataset.previewKind = 'pdf';
+previewTrigger.events.click();
+assert.equal(elements.previewFrame.src, previewRow.dataset.previewUrl);
+assert.equal(elements.previewFrame.hidden, false);
+assert.equal(elements.previewImage.hidden, true);
+previewRow.dataset.previewKind = 'none';
+previewTrigger.events.click();
+assert.equal(elements.previewStatus.hidden, false);
+assert.match(elements.previewStatus.textContent, /暂不能/);
 
 elements.uploadPanel.open = true;
 document.events.click({ target: elements.uploadPanel.inside });

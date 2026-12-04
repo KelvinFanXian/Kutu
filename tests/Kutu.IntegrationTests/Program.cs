@@ -22,6 +22,26 @@ File.WriteAllText(Path.Combine(shared, "a & b.txt"), "hello", Encoding.UTF8);
 File.WriteAllText(Path.Combine(shared, "old.jpg"), "image", Encoding.UTF8);
 var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9n0m0AAAAASUVORK5CYII=");
 File.WriteAllBytes(Path.Combine(shared, "preview.png"), png);
+File.WriteAllText(Path.Combine(shared, "note.md"), "# 预览内容\n第二行", Encoding.UTF8);
+File.WriteAllText(Path.Combine(shared, "page.html"), "<script>alert('unsafe')</script>", Encoding.UTF8);
+File.WriteAllBytes(Path.Combine(shared, "sample.pdf"), Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
+File.WriteAllBytes(Path.Combine(shared, "sample.mp3"), [1, 2, 3, 4]);
+File.WriteAllBytes(Path.Combine(shared, "setup.exe"), [1, 2, 3]);
+using (var documentArchive = ZipFile.Open(Path.Combine(shared, "note.docx"), ZipArchiveMode.Create))
+{
+    using var writer = new StreamWriter(documentArchive.CreateEntry("word/document.xml").Open(), Encoding.UTF8);
+    writer.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Word 预览内容</w:t></w:r></w:p></w:body></w:document>");
+}
+using (var workbookArchive = ZipFile.Open(Path.Combine(shared, "table.xlsx"), ZipArchiveMode.Create))
+{
+    using var writer = new StreamWriter(workbookArchive.CreateEntry("xl/worksheets/sheet1.xml").Open(), Encoding.UTF8);
+    writer.Write("<worksheet><sheetData><row><c t=\"inlineStr\"><is><t>Excel 预览内容</t></is></c></row></sheetData></worksheet>");
+}
+using (var presentationArchive = ZipFile.Open(Path.Combine(shared, "slides.pptx"), ZipArchiveMode.Create))
+{
+    using var writer = new StreamWriter(presentationArchive.CreateEntry("ppt/slides/slide1.xml").Open(), Encoding.UTF8);
+    writer.Write("<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><p:sp><a:p><a:r><a:t>PowerPoint 预览内容</a:t></a:r></a:p></p:sp></p:sld>");
+}
 File.WriteAllText(Path.Combine(shared, "unsafe.svg"), "<svg><script>alert(1)</script></svg>");
 File.SetLastWriteTimeUtc(Path.Combine(shared, "old.jpg"), new DateTime(2020, 1, 2, 3, 4, 0, DateTimeKind.Utc));
 File.WriteAllText(Path.Combine(shared, "recent-z.txt"), "new", Encoding.UTF8);
@@ -226,9 +246,12 @@ try
         "文件类型、修改时间和大小元数据");
     Check(root.Contains("class=\"thumb\" src=\"/_kutu/preview?path=preview.png\"") &&
           root.Contains("class=\"actionButton previewAction\"") &&
+          root.Contains("class=\"itemText previewTrigger\"") &&
+          root.Contains("data-preview-kind=\"pdf\"") &&
+          root.Contains("data-preview-kind=\"office\"") &&
           root.Contains("aria-label=\"下载 preview.png\"") &&
           !root.Contains("/_kutu/preview?path=unsafe.svg"),
-        "图片缩略图、右侧操作与非安全格式回退");
+        "文件名称优先预览、右侧下载及非安全格式回退");
     Check(root.IndexOf("data-name=\"recent-z.txt\"", StringComparison.Ordinal) <
           root.IndexOf("data-name=\"old.jpg\"", StringComparison.Ordinal),
         "默认按最近修改时间倒序");
@@ -252,6 +275,34 @@ try
         "预览图片以内联图像返回");
     var svgPreview = await client.GetAsync("/_kutu/preview?path=unsafe.svg");
     Check(svgPreview.StatusCode == HttpStatusCode.UnsupportedMediaType, "SVG 不直接预览");
+    var markdownPreview = await client.GetAsync("/_kutu/preview?path=note.md");
+    Check(markdownPreview.StatusCode == HttpStatusCode.OK &&
+          markdownPreview.Content.Headers.ContentType?.MediaType == "text/plain" &&
+          (await markdownPreview.Content.ReadAsStringAsync()).Contains("第二行"),
+        "Markdown 作为文字预览");
+    var htmlPreview = await client.GetAsync("/_kutu/preview?path=page.html");
+    Check(htmlPreview.Content.Headers.ContentType?.MediaType == "text/plain" &&
+          htmlPreview.Headers.GetValues("X-Content-Type-Options").Single() == "nosniff",
+        "HTML 只显示源码，不作为网页执行");
+    var pdfPreview = await client.GetAsync("/_kutu/preview?path=sample.pdf");
+    Check(pdfPreview.Content.Headers.ContentType?.MediaType == "application/pdf" &&
+          pdfPreview.Content.Headers.ContentDisposition is null, "PDF 以内联方式预览");
+    using var audioRange = new HttpRequestMessage(HttpMethod.Get, "/_kutu/preview?path=sample.mp3");
+    audioRange.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(1, 2);
+    var audioPreview = await client.SendAsync(audioRange);
+    Check(audioPreview.StatusCode == HttpStatusCode.PartialContent &&
+          (await audioPreview.Content.ReadAsByteArrayAsync()).SequenceEqual(new byte[] { 2, 3 }),
+        "音频预览支持按范围读取");
+    var officePreview = await client.GetAsync("/_kutu/preview?path=note.docx");
+    Check(officePreview.StatusCode == HttpStatusCode.OK &&
+          officePreview.Content.Headers.ContentType?.MediaType == "text/plain" &&
+          (await officePreview.Content.ReadAsStringAsync()).Contains("Word 预览内容"),
+        "Word 文档提取文字预览");
+    Check((await client.GetStringAsync("/_kutu/preview?path=table.xlsx")).Contains("Excel 预览内容") &&
+          (await client.GetStringAsync("/_kutu/preview?path=slides.pptx")).Contains("PowerPoint 预览内容"),
+        "Excel 和 PowerPoint 提取文字预览");
+    Check((await client.GetAsync("/_kutu/preview?path=setup.exe")).StatusCode == HttpStatusCode.UnsupportedMediaType,
+        "安装包不在网页执行或预览");
     var outsidePreview = await client.GetAsync("/_kutu/preview?path=../secret.txt");
     Check(outsidePreview.StatusCode != HttpStatusCode.OK, "预览路径不能越界");
 

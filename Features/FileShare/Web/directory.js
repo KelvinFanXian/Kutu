@@ -153,19 +153,71 @@ applyFilters();
 
 const previewDialog = document.getElementById('previewDialog');
 const previewImage = document.getElementById('previewImage');
+const previewFrame = document.getElementById('previewFrame');
+const previewText = document.getElementById('previewText');
+const previewAudio = document.getElementById('previewAudio');
+const previewVideo = document.getElementById('previewVideo');
+const previewStatus = document.getElementById('previewStatus');
 const previewTitle = document.getElementById('previewTitle');
 const downloadPreview = document.getElementById('downloadPreview');
-for (const button of document.querySelectorAll('.thumbButton, .previewAction')) {
+let previewRequest;
+let lastPreviewTrigger;
+function resetPreview() {
+  if (previewRequest) previewRequest.abort();
+  previewRequest = undefined;
+  for (const element of [previewImage, previewFrame, previewText, previewAudio, previewVideo, previewStatus]) element.hidden = true;
+  previewAudio.pause();
+  previewVideo.pause();
+  for (const element of [previewImage, previewFrame, previewAudio, previewVideo]) element.removeAttribute('src');
+  previewText.textContent = '';
+  previewStatus.textContent = '';
+}
+for (const button of document.querySelectorAll('.thumbButton, .previewAction, .previewTrigger')) {
   button.addEventListener('click', () => {
     const row = button.closest('.item');
+    resetPreview();
+    lastPreviewTrigger = button;
     previewTitle.textContent = row.dataset.name;
-    previewImage.src = row.querySelector('.thumbButton').dataset.preview;
-    downloadPreview.href = row.querySelector('.itemText').href;
+    downloadPreview.href = row.dataset.download;
     previewDialog.showModal();
+    const url = row.dataset.previewUrl;
+    switch (row.dataset.previewKind) {
+      case 'image': previewImage.src = url; previewImage.hidden = false; break;
+      case 'pdf': previewFrame.src = url; previewFrame.hidden = false; break;
+      case 'audio': previewAudio.src = url; previewAudio.hidden = false; break;
+      case 'video': previewVideo.src = url; previewVideo.hidden = false; break;
+      case 'text':
+      case 'office': {
+        const office = row.dataset.previewKind === 'office';
+        previewStatus.textContent = office ? '仅显示可提取的文字，原文件的排版和图片不会保留。' : '正在读取文件…';
+        previewStatus.hidden = false;
+        previewRequest = new AbortController();
+        const request = previewRequest;
+        fetch(url, { signal: request.signal }).then(response => {
+          if (!response.ok) throw new Error('无法读取预览内容。');
+          return response.text();
+        }).then(content => {
+          if (!previewDialog.open || previewRequest !== request) return;
+          previewText.textContent = content;
+          previewText.hidden = false;
+          if (!office) previewStatus.hidden = true;
+        }).catch(error => {
+          if (error.name !== 'AbortError' && previewRequest === request) {
+            previewStatus.textContent = '预览失败，可下载原文件后打开。';
+            previewStatus.hidden = false;
+          }
+        });
+        break;
+      }
+      default:
+        previewStatus.textContent = '这种文件暂不能在网页中预览，可下载原文件后打开。';
+        previewStatus.hidden = false;
+    }
   });
 }
 document.getElementById('closePreview').addEventListener('click', () => previewDialog.close());
-previewDialog.addEventListener('close', () => previewImage.removeAttribute('src'));
+previewDialog.addEventListener('click', event => { if (event.target === previewDialog) previewDialog.close(); });
+previewDialog.addEventListener('close', () => { resetPreview(); if (lastPreviewTrigger) lastPreviewTrigger.focus(); });
 
 const pick = document.getElementById('pick');
 const drop = document.getElementById('drop');

@@ -22,7 +22,7 @@ internal static class DirectoryPageRenderer
         html.Append("<h1 class=\"srOnly\">").Append(WebUtility.HtmlEncode(title));
         html.Append("</h1><div class=\"heading\"><p class=\"intro\">");
         if (segments.Length > 0) html.Append("当前：").Append(WebUtility.HtmlEncode(title)).Append(" · ");
-        html.Append("在当前文件夹中查找、浏览和下载文件。</p><details class=\"upload\" id=\"uploadPanel\"><summary>上传文件</summary><div class=\"uploadContent\"><p>上传到当前文件夹。支持多个文件，同名不覆盖；单个文件最大 10 GB。</p><div class=\"drop\" id=\"drop\"><input id=\"pick\" type=\"file\" multiple hidden><button id=\"choose\" type=\"button\">选择文件</button><span>或拖放到这里</span></div><ul id=\"uploadStatus\" aria-live=\"polite\"></ul></div></details></div>");
+        html.Append("在当前文件夹中查找并预览文件，需要时再下载。</p><details class=\"upload\" id=\"uploadPanel\"><summary>上传文件</summary><div class=\"uploadContent\"><p>上传到当前文件夹。支持多个文件，同名不覆盖；单个文件最大 10 GB。</p><div class=\"drop\" id=\"drop\"><input id=\"pick\" type=\"file\" multiple hidden><button id=\"choose\" type=\"button\">选择文件</button><span>或拖放到这里</span></div><ul id=\"uploadStatus\" aria-live=\"polite\"></ul></div></details></div>");
 
         html.Append("""
             <section class="filters" aria-label="文件筛选">
@@ -56,28 +56,33 @@ internal static class DirectoryPageRenderer
             var modified = new DateTimeOffset(modifiedUtc).ToUnixTimeMilliseconds();
             var size = folder ? 0 : new FileInfo(path).Length;
             var fileUrl = Link(segments.Append(name));
-            var previewable = !folder && size <= PreviewImages.MaxBytes && PreviewImages.ContentType(name) is not null;
+            var previewable = !folder && PreviewFiles.CanPreview(name, size);
+            var previewKind = previewable ? PreviewFiles.Kind(name) : "none";
+            var previewUrl = previewable ? "/_kutu/preview?path=" + Uri.EscapeDataString(string.Join('/', segments.Append(name))) : "";
             html.Append("<div class=\"item\" data-name=\"").Append(WebUtility.HtmlEncode(name));
             html.Append("\" data-kind=\"").Append(kind);
             html.Append("\" data-time=\"").Append(modified.ToString(CultureInfo.InvariantCulture));
             html.Append("\" data-size=\"").Append(size.ToString(CultureInfo.InvariantCulture));
+            if (!folder)
+                html.Append("\" data-preview-kind=\"").Append(previewKind)
+                    .Append("\" data-preview-url=\"").Append(WebUtility.HtmlEncode(previewUrl))
+                    .Append("\" data-download=\"").Append(WebUtility.HtmlEncode(fileUrl));
             html.Append("\">");
-            if (previewable)
+            if (previewKind == "image")
             {
-                var previewUrl = "/_kutu/preview?path=" + Uri.EscapeDataString(string.Join('/', segments.Append(name)));
                 html.Append("<button class=\"thumbButton\" type=\"button\" aria-label=\"预览 ")
-                    .Append(WebUtility.HtmlEncode(name)).Append("\" data-preview=\"")
-                    .Append(WebUtility.HtmlEncode(previewUrl)).Append("\"><img class=\"thumb\" src=\"")
+                    .Append(WebUtility.HtmlEncode(name)).Append("\"><img class=\"thumb\" src=\"")
                     .Append(WebUtility.HtmlEncode(previewUrl)).Append("\" alt=\"\" loading=\"lazy\" decoding=\"async\"></button>");
             }
             else html.Append("<span class=\"itemIcon\" aria-hidden=\"true\">").Append(Icon(kind)).Append("</span>");
-            html.Append("<a class=\"itemText\" href=\"").Append(WebUtility.HtmlEncode(fileUrl));
+            if (folder) html.Append("<a class=\"itemText\" href=\"").Append(WebUtility.HtmlEncode(fileUrl));
+            else html.Append("<button class=\"itemText previewTrigger\" type=\"button\"");
             html.Append("\"><span class=\"itemName\">").Append(WebUtility.HtmlEncode(name));
             html.Append("</span><span class=\"itemMeta\"><time datetime=\"");
             html.Append(modifiedUtc.ToString("O", CultureInfo.InvariantCulture));
             html.Append("\">").Append(modifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture));
             html.Append("</time><span>").Append(folder ? "文件夹" : FormatSize(size));
-            html.Append("</span></span></a>");
+            html.Append(folder ? "</span></span></a>" : "</span></span></button>");
             if (!folder)
             {
                 html.Append("<span class=\"itemActions\">");
@@ -92,7 +97,7 @@ internal static class DirectoryPageRenderer
         }
         html.Append("</div><div class=\"empty\" id=\"empty\" hidden></div>");
         html.Append("<nav class=\"pager\" aria-label=\"文件分页\"><label>每页 <select id=\"pageSize\"><option value=\"10\" selected>10 项</option><option value=\"25\">25 项</option><option value=\"50\">50 项</option><option value=\"100\">100 项</option></select></label><div><button id=\"prevPage\" type=\"button\">上一页</button><span id=\"pageInfo\">第 1 / 1 页</span><button id=\"nextPage\" type=\"button\">下一页</button></div></nav>");
-        html.Append("<dialog class=\"previewDialog\" id=\"previewDialog\"><div class=\"previewHeader\"><strong id=\"previewTitle\"></strong><button id=\"closePreview\" type=\"button\">关闭</button></div><img id=\"previewImage\" alt=\"\"><a id=\"downloadPreview\">下载原文件</a></dialog>");
+        html.Append("<dialog class=\"previewDialog\" id=\"previewDialog\"><div class=\"previewHeader\"><strong id=\"previewTitle\"></strong><button id=\"closePreview\" type=\"button\" aria-label=\"关闭预览\">×</button></div><div class=\"previewStage\"><img id=\"previewImage\" alt=\"\" hidden><iframe id=\"previewFrame\" title=\"PDF 预览\" hidden></iframe><pre id=\"previewText\" hidden></pre><audio id=\"previewAudio\" controls hidden></audio><video id=\"previewVideo\" controls playsinline hidden></video><p id=\"previewStatus\" role=\"status\" hidden></p></div><a id=\"downloadPreview\">下载原文件</a></dialog>");
         html.Append("<p class=\"footer\">由 Kutu 在局域网内提供文件分享。</p><script nonce=\"");
         html.Append(nonce).Append("\">const uploadToken=");
         html.Append(System.Text.Json.JsonSerializer.Serialize(uploadToken));

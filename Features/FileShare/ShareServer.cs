@@ -192,18 +192,28 @@ internal sealed class ShareServer : IDisposable
             var (fullPath, _, error) = ResolvePath(context.Request.Query["path"].ToString());
             if (error != 0) { context.Response.StatusCode = error; return; }
             if (!File.Exists(fullPath!)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
-            var contentType = PreviewImages.ContentType(fullPath!);
-            if (contentType is null || new FileInfo(fullPath!).Length > PreviewImages.MaxBytes)
+            if (!PreviewFiles.CanPreview(fullPath!, new FileInfo(fullPath!).Length))
             {
                 context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
                 return;
             }
+            if (PreviewFiles.Kind(fullPath!) == "office")
+            {
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                if (!HttpMethods.IsHead(context.Request.Method))
+                    await context.Response.WriteAsync(OfficePreview.ReadText(fullPath!));
+                return;
+            }
+            var contentType = PreviewFiles.ContentType(fullPath!);
+            if (contentType is null) { context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType; return; }
             await Results.File(fullPath!, contentType, enableRangeProcessing: true).ExecuteAsync(context);
         }
         catch (FileNotFoundException) { context.Response.StatusCode = StatusCodes.Status404NotFound; }
         catch (DirectoryNotFoundException) { context.Response.StatusCode = StatusCodes.Status404NotFound; }
         catch (UnauthorizedAccessException) { context.Response.StatusCode = StatusCodes.Status403Forbidden; }
         catch (IOException) { context.Response.StatusCode = StatusCodes.Status500InternalServerError; }
+        catch (InvalidDataException) { context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType; }
+        catch (System.Xml.XmlException) { context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType; }
         catch (ArgumentException) { context.Response.StatusCode = StatusCodes.Status400BadRequest; }
     }
 
@@ -276,7 +286,7 @@ internal sealed class ShareServer : IDisposable
             .ThenBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
         var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
-        context.Response.Headers["Content-Security-Policy"] = $"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; connect-src 'self'; img-src 'self'";
+        context.Response.Headers["Content-Security-Policy"] = $"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; connect-src 'self'; img-src 'self'; frame-src 'self'; media-src 'self'";
         var html = DirectoryPageRenderer.Render(segments, items, _uploadToken, nonce);
         context.Response.ContentType = "text/html; charset=utf-8";
         if (!HttpMethods.IsHead(context.Request.Method))

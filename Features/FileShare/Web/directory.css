@@ -44,8 +44,9 @@ button{font:inherit;cursor:pointer}
 .thumbButton{width:46px;height:46px;padding:0;flex:none;border:1px solid #dbe4f1;border-radius:7px;background:#f5f7fb;overflow:hidden}
 .thumbButton:focus-visible{outline:2px solid #2463eb;outline-offset:2px}
 .thumb{display:block;width:100%;height:100%;object-fit:cover}
-.itemText{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;color:#2357b8;text-decoration:none;min-height:46px}
+.itemText{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;color:#2357b8;text-decoration:none;min-height:46px;border:0;background:transparent;text-align:left;padding:0;font:inherit;cursor:pointer}
 .itemText:hover .itemName{text-decoration:underline}
+.itemText:focus-visible{outline:2px solid #96b5f7;outline-offset:3px;border-radius:4px}
 .itemName{overflow-wrap:anywhere;font-size:15px}
 .itemMeta{display:flex;justify-content:flex-end;gap:18px;flex:none;min-width:220px;color:#7b8799;font-size:12px}
 .itemMeta time{min-width:120px}
@@ -62,12 +63,19 @@ button{font:inherit;cursor:pointer}
 .pager button{border:1px solid #cfd9e8;border-radius:7px;background:white;color:#2357b8;padding:7px 11px}
 .pager button:hover:not(:disabled){background:#edf4ff}
 .pager button:disabled{color:#a0aab9;cursor:default}
-.previewDialog{width:min(920px,calc(100vw - 28px));max-height:calc(100vh - 28px);padding:16px;border:1px solid #dbe4f1;border-radius:12px;box-shadow:0 20px 70px #17294d55;color:#17294d}
+.previewDialog{width:min(1020px,calc(100vw - 28px));max-height:calc(100vh - 28px);padding:16px;border:1px solid #dbe4f1;border-radius:12px;box-shadow:0 20px 70px #17294d55;color:#17294d}
 .previewDialog::backdrop{background:#17294db3}
 .previewHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
 .previewHeader strong{min-width:0;overflow-wrap:anywhere}
-.previewHeader button{border:1px solid #cfd9e8;border-radius:7px;background:white;padding:6px 12px;color:#2357b8}
-#previewImage{display:block;max-width:100%;max-height:calc(100vh - 145px);margin:auto;object-fit:contain}
+.previewHeader button{border:0;border-radius:7px;background:#f2f5fa;padding:3px 11px;color:#526a93;font-size:23px}
+.previewStage{display:grid;place-items:center;min-height:180px;max-height:calc(100vh - 150px);overflow:auto;background:#f8fafc;border-radius:9px}
+.previewStage [hidden]{display:none!important}
+#previewImage{display:block;max-width:100%;max-height:calc(100vh - 150px);margin:auto;object-fit:contain}
+#previewFrame{display:block;width:100%;height:calc(100vh - 170px);min-height:380px;border:0;background:white}
+#previewText{width:100%;max-height:calc(100vh - 170px);overflow:auto;margin:0;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,"Cascadia Code",Consolas,monospace;color:#26364b}
+#previewAudio{width:min(600px,calc(100% - 32px));margin:32px 16px}
+#previewVideo{display:block;max-width:100%;max-height:calc(100vh - 170px);background:#101820}
+#previewStatus{margin:18px;color:#64748b;font-size:14px;line-height:1.6}
 #downloadPreview{display:inline-block;margin-top:12px;color:#2357b8}
 .footer{font-size:12px;color:#7b8799;margin:24px 2px}
 @media(max-width:780px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.searchField{grid-column:1/-1}.reset{justify-self:start}.itemMeta{min-width:0;gap:8px}.itemMeta time{min-width:0}}
