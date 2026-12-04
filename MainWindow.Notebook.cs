@@ -212,11 +212,14 @@ public partial class MainWindow
 
         NotebookTurnBackdrop.Source = backward ? oldPage : null;
         NotebookTurnBackdrop.Visibility = backward ? Visibility.Visible : Visibility.Collapsed;
-        var cameraDistance = width * 1.8;
+        // A lifted sheet projects slightly beyond the right edge before it folds inward.
+        const double turnBleed = 64;
+        var viewportWidth = width + turnBleed;
+        var cameraDistance = width * 3;
         NotebookTurnViewport.Camera = new PerspectiveCamera(
-            new Point3D(width / 2, height / 2, cameraDistance), new Vector3D(0, 0, -1),
+            new Point3D(viewportWidth / 2, height / 2, cameraDistance), new Vector3D(0, 0, -1),
             new Vector3D(0, 1, 0),
-            2 * Math.Atan(width / (2 * cameraDistance)) * 180 / Math.PI);
+            2 * Math.Atan(viewportWidth / (2 * cameraDistance)) * 180 / Math.PI);
         var mesh = new MeshGeometry3D
         {
             Positions = new Point3DCollection
@@ -230,7 +233,7 @@ public partial class MainWindow
             },
             TriangleIndices = new Int32Collection { 0, 2, 1, 1, 2, 3 }
         };
-        _notebookTurnRotation = new AxisAngleRotation3D(new Vector3D(0, 1, 0), backward ? 89 : 0);
+        _notebookTurnRotation = new AxisAngleRotation3D(new Vector3D(0, 1, 0), backward ? -89 : 0);
         var sheet = new GeometryModel3D(mesh,
             new DiffuseMaterial(new ImageBrush(face) { Stretch = Stretch.Fill }))
         {
@@ -244,7 +247,7 @@ public partial class MainWindow
         NotebookPageTurnLayer.Visibility = Visibility.Visible;
         _isNotebookTurning = true;
 
-        var animation = new DoubleAnimation(backward ? 89 : 0, backward ? 0 : 89,
+        var animation = new DoubleAnimation(backward ? -89 : 0, backward ? 0 : -89,
             TimeSpan.FromMilliseconds(620))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
