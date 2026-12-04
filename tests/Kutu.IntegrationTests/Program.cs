@@ -229,7 +229,7 @@ try
     var root = await client.GetStringAsync("/");
     Check(root.Contains("a &amp; b.txt") && root.Contains("子目录") && !root.Contains(".git"),
         "目录列表、HTML 转义和仓库元数据隐藏");
-    Check(root.Contains("<summary>上传文件</summary>") && root.Contains("id=\"pick\"") && root.Contains("或拖放到这里"),
+    Check(root.Contains("id=\"uploadSummary\">上传文件</summary>") && root.Contains("id=\"pick\"") && root.Contains("或拖放到这里"),
         "收起的网页上传入口");
     Check(root.Contains("href=\"/favicon.ico\"") && !root.Contains("brandLogo") &&
           root.Contains("class=\"srOnly\""), "页面保留标签图标并收起大标题");
@@ -339,6 +339,110 @@ try
     var badPath = await Upload("..", "bad.txt", "bad", token);
     Check(badPath.StatusCode == HttpStatusCode.BadRequest, "上传目录越界被拒绝");
     Check(!Directory.EnumerateFiles(shared, ".kutu-upload-*.tmp").Any(), "上传临时文件已清理");
+
+    var sessionResponse = await PostUpload("/_kutu/upload/session?name=large.bin&size=11&modified=123", null, token);
+    using var sessionJson = JsonDocument.Parse(await sessionResponse.Content.ReadAsStringAsync());
+    var uploadId = sessionJson.RootElement.GetProperty("id").GetString()!;
+    Check(sessionResponse.StatusCode == HttpStatusCode.OK && uploadId.Length == 32 &&
+          sessionJson.RootElement.GetProperty("offset").GetInt64() == 0,
+        "大文件上传创建可持久化的续传会话");
+    var firstChunk = await PostUpload($"/_kutu/upload/chunk?id={uploadId}&offset=0", Encoding.UTF8.GetBytes("hello"), token);
+    Check(firstChunk.StatusCode == HttpStatusCode.OK &&
+          JsonDocument.Parse(await firstChunk.Content.ReadAsStringAsync()).RootElement.GetProperty("offset").GetInt64() == 5,
+        "上传分块后只确认已经写入的字节数");
+    Check((await PostUpload($"/_kutu/upload/chunk?id={uploadId}&offset=0", Encoding.UTF8.GetBytes("bad"), token))
+          .StatusCode == HttpStatusCode.PreconditionFailed, "重复分块不会覆盖已确认内容");
+    Check((await PostUpload($"/_kutu/upload/finish?id={uploadId}", null, token)).StatusCode == HttpStatusCode.Conflict,
+        "未传完整时不能提前完成文件");
+    // Simulate bytes left on disk by a connection lost partway through the next chunk.
+    File.AppendAllText(Path.Combine(shared, $".kutu-upload-{uploadId}.tmp"), "partial");
+    var resumed = await PostUpload($"/_kutu/upload/session?name=large.bin&size=11&modified=123&id={uploadId}", null, token);
+    Check(JsonDocument.Parse(await resumed.Content.ReadAsStringAsync()).RootElement.GetProperty("offset").GetInt64() == 5 &&
+          !(await client.GetStringAsync("/")).Contains(uploadId),
+        "断线后恢复确认位置，临时文件不出现在分享列表");
+    Check((await PostUpload($"/_kutu/upload/verify?id={uploadId}&offset=0", "hello"u8.ToArray(), token)).StatusCode
+          == HttpStatusCode.NoContent &&
+          (await PostUpload($"/_kutu/upload/verify?id={uploadId}&offset=0", "other"u8.ToArray(), token)).StatusCode
+          == HttpStatusCode.Conflict,
+        "续传时抽检原文件内容，拒绝同长度的错误文件");
+    Check((await PostUpload($"/_kutu/upload/chunk?id={uploadId}&offset=5&encoding=base64", "invalid!"u8.ToArray(), token))
+          .StatusCode == HttpStatusCode.BadRequest, "格式错误的兼容分块不会改变确认位置");
+    var uploadMetadataPath = Path.Combine(shared, $".kutu-upload-{uploadId}.json");
+    using (var metadataRead = File.Open(uploadMetadataPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        var savingChunk = PostUpload($"/_kutu/upload/chunk?id={uploadId}&offset=5&encoding=base64",
+            Encoding.ASCII.GetBytes(Convert.ToBase64String(" world"u8)), token);
+        await Task.Delay(100);
+        metadataRead.Dispose();
+        using var savedChunk = await savingChunk;
+        Check(savedChunk.StatusCode == HttpStatusCode.OK, "进度记录被短暂占用后仍能确认兼容分块");
+    }
+    Check((await PostUpload($"/_kutu/upload/finish?id={uploadId}", null, token)).StatusCode == HttpStatusCode.Created &&
+          File.ReadAllText(Path.Combine(shared, "large.bin")) == "hello world", "完整文件才显示在目标文件夹");
+    var completed = await PostUpload($"/_kutu/upload/session?name=large.bin&size=11&modified=123&id={uploadId}", null, token);
+    Check(JsonDocument.Parse(await completed.Content.ReadAsStringAsync()).RootElement.GetProperty("complete").GetBoolean(),
+        "完成响应丢失后再次查询仍能确认上传成功");
+    var checksum = await client.GetStringAsync("/_kutu/checksum?path=large.bin");
+    Check(checksum == Convert.ToHexStringLower(SHA256.HashData("hello world"u8)) &&
+          (await client.GetAsync("/_kutu/checksum?path=../secret.txt")).StatusCode != HttpStatusCode.OK,
+        "按需计算完整文件 SHA-256，且校验路径不能越界");
+    var cancelSession = await PostUpload("/_kutu/upload/session?name=cancel.bin&size=10&modified=124", null, token);
+    var cancelId = JsonDocument.Parse(await cancelSession.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString()!;
+    Check((await PostUpload($"/_kutu/upload/cancel?id={cancelId}", null, token)).StatusCode == HttpStatusCode.NoContent &&
+          !Directory.EnumerateFiles(shared, $".kutu-upload-{cancelId}.*").Any(),
+        "取消上传清理服务器上的临时数据");
+    Check((await PostUpload("/_kutu/upload/session?name=oversize.bin&size=10737418241&modified=125", null, token))
+          .StatusCode == HttpStatusCode.RequestEntityTooLarge, "10 GB 上限在创建会话时执行");
+
+    if (Environment.GetEnvironmentVariable("KUTU_TEST_LARGE_UPLOAD") == "1")
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        const long largeSize = 2684354560;
+        const string largeName = "synthetic-2.5GiB.bin";
+        var sessionUrl = $"/_kutu/upload/session?name={largeName}&size={largeSize}&modified=126";
+        using var created = await PostUpload(sessionUrl, null, token);
+        created.EnsureSuccessStatusCode();
+        using var largeSession = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var largeId = largeSession.RootElement.GetProperty("id").GetString();
+        var chunk = new byte[ResumableUploadStore.ChunkBytes];
+        using var expected = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (long offset = 0; offset < largeSize; offset += chunk.Length)
+        {
+            chunk[0] = unchecked((byte)(offset / chunk.Length));
+            expected.AppendData(chunk);
+            using var sent = await PostUpload($"/_kutu/upload/chunk?id={largeId}&offset={offset}", chunk, token);
+            sent.EnsureSuccessStatusCode();
+            if (offset == 12L * chunk.Length)
+            {
+                var checkpointOffset = offset + chunk.Length;
+                using (var interrupted = new TcpClient())
+                {
+                    await interrupted.ConnectAsync(IPAddress.Loopback, port);
+                    await using var connection = interrupted.GetStream();
+                    var headers = Encoding.ASCII.GetBytes(
+                        $"POST /_kutu/upload/chunk?id={largeId}&offset={checkpointOffset} HTTP/1.1\r\n" +
+                        $"Host: 127.0.0.1:{port}\r\nContent-Length: {chunk.Length}\r\nX-Kutu-Upload-Token: {token}\r\n\r\n");
+                    await connection.WriteAsync(headers);
+                    await connection.WriteAsync(chunk.AsMemory(0, 64 * 1024));
+                    var temporary = Path.Combine(shared, $".kutu-upload-{largeId}.tmp");
+                    for (var attempt = 0; attempt < 50 && new FileInfo(temporary).Length <= checkpointOffset; attempt++)
+                        await Task.Delay(20);
+                    Check(new FileInfo(temporary).Length > checkpointOffset, "中断前接收端已写入一部分分块");
+                    interrupted.Client.Shutdown(SocketShutdown.Both);
+                }
+                using var reconnect = await PostUpload(sessionUrl + "&id=" + largeId, null, token);
+                using var checkpoint = JsonDocument.Parse(await reconnect.Content.ReadAsStringAsync());
+                Check(checkpoint.RootElement.GetProperty("offset").GetInt64() == checkpointOffset,
+                    "2.5 GiB 合成文件在约 4% 处断开 TCP，重连后恢复进度");
+            }
+        }
+        using var finishLarge = await PostUpload($"/_kutu/upload/finish?id={largeId}", null, token);
+        finishLarge.EnsureSuccessStatusCode();
+        Console.WriteLine($"INFO: 2.5 GiB loopback upload {timer.Elapsed.TotalSeconds:F1}s, {2560 / timer.Elapsed.TotalSeconds:F1} MiB/s");
+        using var uploadedLarge = File.OpenRead(Path.Combine(shared, largeName));
+        Check(uploadedLarge.Length == largeSize && SHA256.HashData(uploadedLarge).SequenceEqual(expected.GetHashAndReset()),
+            "2.5 GiB 合成上传完整，文件 SHA-256 匹配");
+    }
 
     using var release = JsonDocument.Parse("""
       {"tag_name":"v0.2.0","assets":[{"name":"Kutu-win-x64.exe","size":4,
@@ -485,6 +589,14 @@ async Task<HttpResponseMessage> Upload(string path, string name, string body, st
     {
         Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body))
     };
+    if (token is not null) request.Headers.Add("X-Kutu-Upload-Token", token);
+    return await client.SendAsync(request);
+}
+
+async Task<HttpResponseMessage> PostUpload(string url, byte[]? body, string? token)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Post, url);
+    if (body is not null) request.Content = new ByteArrayContent(body);
     if (token is not null) request.Headers.Add("X-Kutu-Upload-Token", token);
     return await client.SendAsync(request);
 }

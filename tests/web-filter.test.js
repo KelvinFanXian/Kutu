@@ -9,6 +9,9 @@ function control(value = '') {
     hidden: false,
     disabled: false,
     textContent: '',
+    children: [],
+    append(...children) { this.children.push(...children); },
+    replaceChildren() { this.children = []; },
     events: {},
     addEventListener(name, callback) { this.events[name] = callback; }
   };
@@ -81,10 +84,18 @@ const elements = {
   previewTitle: control(),
   downloadPreview: control(),
   closePreview: control(),
+  checksumDialog: { ...control(), showModal() { this.open = true; }, close() { this.open = false; } },
+  checksumTitle: control(),
+  checksumMessage: control(),
+  checksumValue: control(),
+  checksumExpected: control(),
+  previewChecksum: control(),
+  closeChecksum: control(),
   reset: control(),
   pick: control(),
   drop: { ...control(), classList: { add() {}, remove() {} } },
-  uploadStatus: { append() {} },
+  uploadStatus: control(),
+  uploadSummary: control(),
   uploadPanel: { open: false, contains(target) { return target === this.inside; }, inside: {}, querySelector() { return this.summary; }, summary: { focus() { this.focused = true; } } },
   choose: control()
 };
@@ -217,3 +228,132 @@ assert.equal(prevented, true);
 assert.equal(elements.uploadPanel.summary.focused, true);
 
 console.log('PASS: filters, preferences, preview and upload panel dismissal');
+
+async function checkUploadResume() {
+  const mib = 1024 * 1024;
+  const size = 11 * mib;
+  const file = { name: 'backup.trn', size, lastModified: 123,
+    slice: (start, end) => ({ arrayBuffer: async () => ({ start, end, byteLength: end - start }) }) };
+  const sent = [];
+  let confirmed = 0;
+  const response = value => ({ ok: true, status: 200, json: async () => value });
+  const context = {
+    document, localStorage, Intl, Date, Number, Set, URLSearchParams, AbortController,
+    uploadPath: '', uploadToken: 'test-token', crypto: require('node:crypto').webcrypto,
+    setTimeout: (callback, delay) => delay === 30000 ? 0 : setTimeout(callback, 0), clearTimeout,
+    fetch: async (url, options) => {
+      assert.equal(options.headers['X-Kutu-Upload-Token'], 'test-token');
+      const request = new URL(url, 'http://kutu.test');
+      return response({ id: request.searchParams.get('id'), offset: confirmed, complete: false });
+    },
+    XMLHttpRequest: class {
+      upload = {};
+      open(_method, url) { this.offset = Number(new URL(url, 'http://kutu.test').searchParams.get('offset')); }
+      setRequestHeader() {}
+      send(chunk) {
+        assert.equal(chunk.start, this.offset);
+        sent.push([chunk.start, chunk.end - chunk.start]);
+        if (sent.length === 1) {
+          confirmed = chunk.end; // server saved the block but the reply was lost
+          this.onerror();
+          return;
+        }
+        assert.equal(chunk.start, confirmed);
+        if (chunk.end - chunk.start > mib / 2) { this.onerror(); return; }
+        confirmed = chunk.end;
+        this.status = 200;
+        this.responseText = JSON.stringify({ offset: confirmed });
+        this.onload();
+      }
+    }
+  };
+  const task = { key: ['', file.name, size, 123].join('\u001f'), path: '', name: file.name,
+    size, modified: 123, id: 'a'.repeat(32), offset: 0, progress: size, state: 'retry', updated: Date.now() };
+  stored.set('kutu.upload.tasks.v1', JSON.stringify([task]));
+  vm.runInNewContext(source, { ...context });
+  assert.match(elements.uploadStatus.children[0].children[1].textContent, /已保存进度 0%/);
+  elements.pick.files = [file];
+  elements.pick.events.change();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (JSON.parse(stored.get('kutu.upload.tasks.v1'))[0].state === 'done') break;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.deepEqual(sent.slice(0, 3), [[0, 8 * mib], [8 * mib, 2 * mib], [8 * mib, mib / 2]]);
+  assert.equal(confirmed, size);
+  assert.equal(JSON.parse(stored.get('kutu.upload.tasks.v1'))[0].state, 'done');
+  vm.runInNewContext(source, { ...context });
+  assert.match(elements.uploadStatus.children[0].children[1].textContent, /已完成/);
+  console.log('PASS: upload list survives refresh, resumes after a lost response and shrinks failed chunks');
+
+  const tail = Uint8Array.of(0, 255, 13);
+  const savedOffset = 99434496;
+  const tailFile = { name: file.name, size: savedOffset + tail.length, lastModified: file.lastModified,
+    slice: (start, end) => {
+      if (end <= savedOffset) return { arrayBuffer: async () => new ArrayBuffer(end - start) };
+      assert.deepEqual([start, end], [savedOffset, savedOffset + tail.length]);
+      return { arrayBuffer: async () => tail.buffer };
+    } };
+  stored.set('kutu.upload.tasks.v1', JSON.stringify([{
+    ...task, key: ['', tailFile.name, tailFile.size, tailFile.lastModified].join('\u001f'),
+    size: tailFile.size, offset: savedOffset
+  }]));
+  vm.runInNewContext(source, { ...context, btoa,
+    fetch: async (url, options) => {
+      if (url.includes('/verify?')) {
+        assert.equal(options.body.byteLength, 16 * 1024);
+        return { ok: true, status: 204 };
+      }
+      return response({ id: task.id, offset: savedOffset, preferCompatible: true });
+    },
+    XMLHttpRequest: class {
+      upload = {};
+      open(_method, url) {
+        const query = new URL(url, 'http://kutu.test').searchParams;
+        assert.equal(query.get('encoding'), 'base64');
+        assert.equal(Number(query.get('offset')), savedOffset);
+      }
+      setRequestHeader() {}
+      send(payload) {
+        assert.equal(typeof payload, 'string', 'the wire body must be Base64 text');
+        assert.equal(payload, 'AP8N');
+        assert.deepEqual([...Buffer.from(payload, 'base64')], [...tail]);
+        this.status = 200;
+        this.responseText = JSON.stringify({ offset: tailFile.size });
+        this.onload();
+      }
+    }
+  });
+  elements.pick.files = [tailFile];
+  elements.pick.events.change();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (JSON.parse(stored.get('kutu.upload.tasks.v1'))[0].state === 'done') break;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.equal(JSON.parse(stored.get('kutu.upload.tasks.v1'))[0].state, 'done');
+  console.log('PASS: compatibility upload resumes using the saved byte offset');
+
+  stored.delete('kutu.upload.tasks.v1');
+  const started = [];
+  const waiting = new Map();
+  vm.runInNewContext(source, { ...context,
+    fetch: async url => {
+      const request = new URL(url, 'http://kutu.test');
+      const id = request.searchParams.get('id');
+      const name = request.searchParams.get('name');
+      if (!name) return response({ id, complete: true });
+      started.push(name);
+      return new Promise(resolve => waiting.set(name, () => resolve(response({ id, offset: 0, complete: false }))));
+    }
+  });
+  elements.pick.files = ['a.txt', 'b.txt', 'c.txt'].map(name => ({ name, size: 0, lastModified: 125 }));
+  elements.pick.events.change();
+  assert.deepEqual(started, ['a.txt', 'b.txt']);
+  assert.equal(JSON.parse(stored.get('kutu.upload.tasks.v1')).find(task => task.name === 'c.txt').state, 'queued');
+  waiting.get('a.txt')();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(started, ['a.txt', 'b.txt', 'c.txt']);
+  waiting.get('b.txt')();
+  waiting.get('c.txt')();
+  console.log('PASS: a multi-file selection starts two transfers and keeps the remaining file queued');
+}
+checkUploadResume().catch(error => { console.error(error); process.exitCode = 1; });

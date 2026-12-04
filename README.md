@@ -63,15 +63,18 @@ sequenceDiagram
     participant Server as Kutu 分享服务
     participant Folder as 当前文件夹
     Friend->>Browser: 选择或拖入文件
-    Browser->>Server: 上传到当前目录
-    Server->>Server: 检查文件名、目录和上传令牌
-    alt 没有同名文件
-        Server->>Folder: 写入临时文件，完成后改名
-        Server-->>Browser: 上传完成
-    else 已有同名文件
-        Server-->>Browser: 提示冲突，不覆盖原文件
+    Browser->>Server: 建立续传任务
+    loop 还有数据待传
+        Browser->>Server: 发送下一块
+        Server->>Folder: 写入临时文件
+        Server-->>Browser: 确认已保存的位置
+        opt 连接中断
+            Browser->>Server: 自动重试，查询已保存的位置
+        end
     end
-    Browser-->>Friend: 显示每个文件的结果
+    Browser->>Server: 确认上传完成
+    Server->>Folder: 保存完整文件
+    Browser-->>Friend: 上传列表显示已完成
 ```
 
 ### 用例三：从另一台电脑连接本机桌面
@@ -288,7 +291,8 @@ flowchart LR
 ## 安全边界
 
 - 访问者可以浏览、下载和上传到当前网页所显示的文件夹；上传不会覆盖同名文件，也不能删除或修改已有文件。
-- 单个上传文件上限为 10 GB。上传中断时，临时文件会清理。
+- 单个上传文件最多 10 GB。保持网页打开，传输失败后会缩小分块并自动重试。刷新后用同一浏览器访问原地址，打开“上传文件”查看已保存进度，点“选择文件继续”并选回原文件。可以暂停或取消上传。
+- 上传时会显示已保存大小、速度和剩余时间。完成后可点“校验文件”，计算收到文件的 SHA-256，再粘贴发送端的校验值比对。
 - Git 元数据目录（`.git`、`.hg`、`.svn`）不显示，也不能通过构造地址访问。
 - 只在程序运行并启动分享时开放；固定监听 TCP `1234` 端口。
 - 首版不设密码。同一网络中的人可能上传文件；请仅在可信任的局域网中使用，不要转发端口到互联网。

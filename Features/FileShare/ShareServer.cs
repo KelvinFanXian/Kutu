@@ -13,7 +13,10 @@ internal sealed class ShareServer : IDisposable
     public const int DefaultPort = 1234;
     public const long MaxUploadBytes = 10L * 1024 * 1024 * 1024;
     private readonly string _root;
+    private readonly string _shareScope;
     private readonly string _uploadToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    private readonly ResumableUploadStore _resumableUploads = new();
+    private readonly SemaphoreSlim _checksumGate = new(1, 1);
     private readonly bool _loopbackOnly;
     private WebApplication? _app;
 
@@ -22,6 +25,7 @@ internal sealed class ShareServer : IDisposable
     public ShareServer(string root, int port = DefaultPort, bool loopbackOnly = false)
     {
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        _shareScope = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_root.ToUpperInvariant())));
         Port = port;
         _loopbackOnly = loopbackOnly;
     }
@@ -44,7 +48,14 @@ internal sealed class ShareServer : IDisposable
         app.MapMethods("/{**relativePath}", ["GET", "HEAD"], HandleRequestAsync);
         app.MapMethods("/favicon.ico", ["GET", "HEAD"], context => SendBrandAssetAsync(context, "Kutu.Brand.Favicon", "image/x-icon"));
         app.MapMethods("/_kutu/preview", ["GET", "HEAD"], HandlePreviewAsync);
+        app.MapGet("/_kutu/checksum", HandleChecksumAsync);
         app.MapPost("/_kutu/upload", HandleUploadAsync);
+        app.MapPost("/_kutu/upload/session", HandleUploadSessionAsync);
+        app.MapPost("/_kutu/upload/verify", HandleUploadVerifyAsync);
+        app.MapPost("/_kutu/upload/chunk", HandleUploadChunkAsync);
+        app.MapPost("/_kutu/upload/diagnostic", HandleUploadDiagnosticAsync);
+        app.MapPost("/_kutu/upload/finish", HandleUploadFinishAsync);
+        app.MapPost("/_kutu/upload/cancel", HandleUploadCancelAsync);
         try
         {
             await app.StartAsync();
@@ -182,6 +193,233 @@ internal sealed class ShareServer : IDisposable
         }
     }
 
+    private async Task HandleUploadSessionAsync(HttpContext context)
+    {
+        var directory = await UploadDirectoryAsync(context);
+        if (directory is null) return;
+        var name = context.Request.Query["name"].ToString();
+        if (!ValidFileName(name) || !long.TryParse(context.Request.Query["size"], out var size) ||
+            !long.TryParse(context.Request.Query["modified"], out var modified))
+        {
+            await ErrorAsync(context, StatusCodes.Status400BadRequest, "文件信息无效。");
+            return;
+        }
+        var id = context.Request.Query["id"].ToString();
+        try
+        {
+            var state = await _resumableUploads.StartAsync(directory, name, size, modified,
+                id.Length == 0 ? null : id, context.RequestAborted);
+            await context.Response.WriteAsJsonAsync(new
+            {
+                state.Id, state.Offset, state.Complete,
+                PreferCompatible = state.LastFailure is { Stage: "request", Expected: <= 16 * 1024 }
+            });
+        }
+        catch (Exception error) { await UploadErrorAsync(context, error); }
+    }
+
+    private async Task HandleUploadVerifyAsync(HttpContext context)
+    {
+        var directory = await UploadDirectoryAsync(context);
+        if (directory is null) return;
+        if (!long.TryParse(context.Request.Query["offset"], out var offset) ||
+            context.Request.ContentLength is not (>= 1 and <= 16 * 1024))
+        {
+            await ErrorAsync(context, 400, "续传校验参数无效。");
+            return;
+        }
+        try
+        {
+            var sample = new byte[(int)context.Request.ContentLength.Value];
+            await context.Request.Body.ReadExactlyAsync(sample, context.RequestAborted);
+            await _resumableUploads.VerifyResumeSampleAsync(directory, context.Request.Query["id"].ToString(),
+                offset, sample, context.RequestAborted);
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        }
+        catch (EndOfStreamException) { await ErrorAsync(context, 408, "文件校验连接中断，正在重试。"); }
+        catch (Exception error) { await UploadErrorAsync(context, error); }
+    }
+
+    private async Task HandleUploadChunkAsync(HttpContext context)
+    {
+        var directory = await UploadDirectoryAsync(context);
+        if (directory is null) return;
+        if (!long.TryParse(context.Request.Query["offset"], out var offset) ||
+            context.Request.ContentLength is not long length)
+        {
+            await ErrorAsync(context, StatusCodes.Status400BadRequest, "上传分块信息无效。");
+            return;
+        }
+        var id = context.Request.Query["id"].ToString();
+        try
+        {
+            UploadState state;
+            if (context.Request.Query["encoding"] == "base64")
+            {
+                // Keep the text transfer option bounded to 256 KiB of original data.
+                const int maxEncodedLength = (256 * 1024 + 2) / 3 * 4;
+                if (length is <= 0 or > maxEncodedLength)
+                    throw new UploadProblem(413, "兼容上传分块过大。");
+                var encoded = new byte[(int)length];
+                var received = 0;
+                try
+                {
+                    while (received < encoded.Length)
+                    {
+                        var count = await context.Request.Body.ReadAsync(encoded.AsMemory(received), context.RequestAborted);
+                        if (count == 0) throw new EndOfStreamException();
+                        received += count;
+                    }
+                }
+                catch (Exception error) when (error is IOException or OperationCanceledException)
+                {
+                    var failure = new UploadFailure(DateTime.UtcNow, "compatible-request", received, length,
+                        error.GetType().Name);
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    try { await _resumableUploads.RecordFailureAsync(directory, id, offset, failure, false, timeout.Token); }
+                    catch (Exception saveError) when (saveError is IOException or OperationCanceledException or UploadProblem or UnauthorizedAccessException) { }
+                    throw new UploadProblem(503, "兼容上传分块未完整到达，正在重试。");
+                }
+                var decoded = new byte[encoded.Length];
+                if (!Convert.TryFromBase64String(System.Text.Encoding.ASCII.GetString(encoded), decoded, out var decodedLength) ||
+                    decodedLength is <= 0 or > 256 * 1024)
+                    throw new UploadProblem(400, "兼容上传分块格式无效。");
+                using var buffer = new MemoryStream(decoded, 0, decodedLength, writable: false);
+                state = await _resumableUploads.AppendAsync(directory, id, offset, decodedLength, buffer, context.RequestAborted);
+            }
+            else
+            {
+                state = await _resumableUploads.AppendAsync(directory, id, offset, length,
+                    context.Request.Body, context.RequestAborted);
+            }
+            await context.Response.WriteAsJsonAsync(new { state.Offset });
+        }
+        catch (Exception error) { await UploadErrorAsync(context, error); }
+    }
+
+    private async Task HandleUploadDiagnosticAsync(HttpContext context)
+    {
+        var directory = await UploadDirectoryAsync(context);
+        if (directory is null) return;
+        var reason = context.Request.Query["reason"].ToString();
+        var transfer = context.Request.Query["transfer"].ToString();
+        if (reason is not ("source-read" or "network" or "timeout" or "response" or "prepare") ||
+            transfer is not ("binary" or "compatible") ||
+            !long.TryParse(context.Request.Query["offset"], out var offset) ||
+            !long.TryParse(context.Request.Query["length"], out var length) ||
+            length is <= 0 or > ResumableUploadStore.ChunkBytes)
+        {
+            await ErrorAsync(context, StatusCodes.Status400BadRequest, "上传诊断参数无效。");
+            return;
+        }
+        try
+        {
+            var failure = new UploadFailure(DateTime.UtcNow, $"sender-{transfer}", 0, length, reason);
+            await _resumableUploads.RecordFailureAsync(directory, context.Request.Query["id"].ToString(),
+                offset, failure, true, context.RequestAborted);
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        }
+        catch (Exception error) { await UploadErrorAsync(context, error); }
+    }
+
+    private async Task HandleUploadFinishAsync(HttpContext context)
+    {
+        var directory = await UploadDirectoryAsync(context);
+        if (directory is null) return;
+        try
+        {
+            var state = await _resumableUploads.FinishAsync(directory, context.Request.Query["id"].ToString(),
+                context.RequestAborted);
+            context.Response.StatusCode = StatusCodes.Status201Created;
+            await context.Response.WriteAsJsonAsync(new { state.Id, state.Complete });
+        }
+        catch (Exception error) { await UploadErrorAsync(context, error); }
+    }
+
+    private async Task HandleUploadCancelAsync(HttpContext context)
+    {
+        var directory = await UploadDirectoryAsync(context);
+        if (directory is null) return;
+        try
+        {
+            await _resumableUploads.CancelAsync(directory, context.Request.Query["id"].ToString(),
+                context.RequestAborted);
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        }
+        catch (Exception error) { await UploadErrorAsync(context, error); }
+    }
+
+    private async Task<string?> UploadDirectoryAsync(HttpContext context)
+    {
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        context.Response.Headers["Cache-Control"] = "no-store";
+        if (context.Request.Headers["X-Kutu-Upload-Token"] != _uploadToken)
+        {
+            await ErrorAsync(context, StatusCodes.Status403Forbidden, "请从 Kutu 分享页面选择文件上传。");
+            return null;
+        }
+        try
+        {
+            var (directory, _, error) = ResolvePath(context.Request.Query["path"].ToString());
+            if (error != 0) { await ErrorAsync(context, error, "目标文件夹不可访问。"); return null; }
+            if (!Directory.Exists(directory))
+            {
+                await ErrorAsync(context, StatusCodes.Status404NotFound, "目标文件夹不存在。");
+                return null;
+            }
+            return directory;
+        }
+        catch (FileNotFoundException) { await ErrorAsync(context, StatusCodes.Status404NotFound, "目标文件夹不存在。"); }
+        catch (DirectoryNotFoundException) { await ErrorAsync(context, StatusCodes.Status404NotFound, "目标文件夹不存在。"); }
+        catch (UnauthorizedAccessException) { await ErrorAsync(context, StatusCodes.Status403Forbidden, "目标文件夹不可访问。"); }
+        catch (IOException) { await ErrorAsync(context, StatusCodes.Status500InternalServerError, "无法读取目标文件夹。"); }
+        catch (ArgumentException) { await ErrorAsync(context, StatusCodes.Status400BadRequest, "目标文件夹无效。"); }
+        return null;
+    }
+
+    private static async Task UploadErrorAsync(HttpContext context, Exception error)
+    {
+        if (context.RequestAborted.IsCancellationRequested) return;
+        var (status, message) = error switch
+        {
+            UploadProblem problem => (problem.StatusCode, problem.Message),
+            UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "没有写入权限。"),
+            IOException => (StatusCodes.Status409Conflict, "写入失败，请检查目标磁盘空间和权限。"),
+            _ => (StatusCodes.Status500InternalServerError, "上传失败，请稍后重试。")
+        };
+        if (!context.Response.HasStarted) await ErrorAsync(context, status, message);
+    }
+
+    private async Task HandleChecksumAsync(HttpContext context)
+    {
+        context.Response.Headers["Cache-Control"] = "no-store";
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        context.Response.Headers["Content-Security-Policy"] = "default-src 'none'";
+        if (!await _checksumGate.WaitAsync(0, context.RequestAborted))
+        {
+            await ErrorAsync(context, StatusCodes.Status429TooManyRequests, "正在计算另一个文件的校验值，请稍后再试。");
+            return;
+        }
+        try
+        {
+            var (path, _, error) = ResolvePath(context.Request.Query["path"].ToString());
+            if (error != 0) { await ErrorAsync(context, error, "无法访问文件。"); return; }
+            if (!File.Exists(path)) { await ErrorAsync(context, 404, "文件不存在。"); return; }
+            await using var file = new FileStream(path!, FileMode.Open, FileAccess.Read, System.IO.FileShare.Read,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var sha256 = await SHA256.HashDataAsync(file, context.RequestAborted);
+            context.Response.ContentType = "text/plain; charset=utf-8";
+            await context.Response.WriteAsync(Convert.ToHexStringLower(sha256), context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+        catch (FileNotFoundException) { await ErrorAsync(context, 404, "文件不存在。"); }
+        catch (DirectoryNotFoundException) { await ErrorAsync(context, 404, "文件不存在。"); }
+        catch (UnauthorizedAccessException) { await ErrorAsync(context, 403, "没有读取权限。"); }
+        catch (ArgumentException) { await ErrorAsync(context, 400, "文件路径无效。"); }
+        catch (IOException) { await ErrorAsync(context, 409, "文件暂不可读，请稍后再试。"); }
+        finally { _checksumGate.Release(); }
+    }
+
     private async Task HandlePreviewAsync(HttpContext context)
     {
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -235,7 +473,7 @@ internal sealed class ShareServer : IDisposable
         await context.Response.WriteAsync(message);
     }
 
-    private static bool ValidFileName(string name) =>
+    internal static bool ValidFileName(string name) =>
         name.Length is > 0 and <= 240 &&
         name is not "." and not ".." &&
         name == Path.GetFileName(name) &&
@@ -287,7 +525,7 @@ internal sealed class ShareServer : IDisposable
             .ToArray();
         var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
         context.Response.Headers["Content-Security-Policy"] = $"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; connect-src 'self'; img-src 'self'; frame-src 'self'; media-src 'self'";
-        var html = DirectoryPageRenderer.Render(segments, items, _uploadToken, nonce);
+        var html = DirectoryPageRenderer.Render(segments, items, _uploadToken, _shareScope, nonce);
         context.Response.ContentType = "text/html; charset=utf-8";
         if (!HttpMethods.IsHead(context.Request.Method))
             await context.Response.WriteAsync(html);
