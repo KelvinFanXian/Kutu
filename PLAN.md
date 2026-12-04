@@ -56,7 +56,7 @@ Kutu（酷 tool）是面向 Windows 的原生桌面小工具。文件分享可�
 - v0.1.5 到 v0.1.6 的真实检查、EXE 完整下载和 SHA-256 校验已通过；v0.1.7 ZIP 也通过真实下载、解包和校验。替换旧进程并自动重启仍待端到端验证。
 - v0.1.10 GitHub Release 已自动发布；正式 ZIP 下载后通过 SHA-256 校验，同一附件已镜像到 Gitee，旧版 v0.1.9 Release 已删除。GitHub 仓库已配置 `GITEE_TOKEN` Secret；镜像步骤在必填校验后真实运行成功。
 - v0.1.14 的 GitHub Release 自动创建成功；跨站镜像上传长时间未完成，取消该次运行后从本机补传相同的正式 ZIP 和校验文件。Gitee 只保留 v0.1.14，公开下载复核通过。
-- v0.1.16 的 GitHub Actions 测试、构建和 GitHub Release 成功；运行器请求 Gitee Release 列表在 30 秒内超时，镜像步骤失败。本机补传 GitHub 正式 ZIP 后，Gitee 只保留 v0.1.16；从两处公开地址下载的 ZIP 大小和 SHA-256 一致。后续自动镜像仍可能受 GitHub 到 Gitee 的网络波动影响。
+- v0.1.16 的 GitHub Actions 测试、构建和 GitHub Release 成功；运行器请求 Gitee Release 列表曾超时，后续复查又遇到 DNS 失败。本机补传 GitHub 正式 ZIP 后，Gitee 只保留 v0.1.16；从两处公开地址下载的 ZIP 大小和 SHA-256 一致。镜像脚本已增加元数据请求重试，跨站网络持续不可达时仍需本机补传。
 - 远程桌面由 Windows 提供，作为被控端需要受支持的 Windows 版本及已启用的远程桌面。本机检查不能证明对方电脑可达；密码由 Windows 按用户选择保存，Kutu 不读取或保存。
 - IPv6 公网直连理论上不需要中间服务器，但前提是双方有可达的 IPv6 且防火墙放行。当前机器没有全球单播 IPv6，无法做真实外网验收；已按用户要求暂缓。
 - 文件分享监听已限定为 IPv4，避免在拥有全球单播 IPv6 的电脑上无意开放分享服务。

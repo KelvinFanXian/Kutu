@@ -17,8 +17,21 @@ if ($expectedHash -notmatch '^[a-fA-F0-9]{64}$' -or
 }
 $headers = @{ Authorization = "Bearer $env:GITEE_TOKEN" }
 $base = 'https://gitee.com/api/v5/repos/KelvinFan/kutu/releases'
+function Invoke-GiteeRequest {
+    param([string]$Uri, [string]$Method = 'Get')
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        try { return Invoke-RestMethod -Uri $Uri -Method $Method -Headers $headers -TimeoutSec 60 }
+        catch {
+            $response = $_.Exception.Response
+            if ($response -and [int]$response.StatusCode -ge 400 -and [int]$response.StatusCode -lt 500) { throw }
+            if ($attempt -eq 4) { throw }
+            Write-Warning "Gitee API request failed; retrying (attempt $($attempt + 1)/4)."
+            Start-Sleep -Seconds (@(3, 7, 15)[$attempt - 1])
+        }
+    }
+}
 $version = [version]$Tag.Substring(1)
-$allReleases = Invoke-RestMethod -Uri $base -Headers $headers -TimeoutSec 30
+$allReleases = Invoke-GiteeRequest -Uri $base
 $newer = @($allReleases | Where-Object {
     $_.tag_name -match '^v\d+\.\d+\.\d+$' -and [version]($_.tag_name.Substring(1)) -gt $version
 })
@@ -27,7 +40,7 @@ if ($newer.Count -gt 0) {
     return
 }
 $release = $null
-try { $release = Invoke-RestMethod -Uri "$base/tags/$Tag" -Headers $headers -TimeoutSec 30 }
+try { $release = Invoke-GiteeRequest -Uri "$base/tags/$Tag" }
 catch {
     if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
 }
@@ -42,7 +55,7 @@ if (-not $release) {
 }
 if (-not $release.id) { throw 'Gitee did not return a release ID.' }
 $uploadUrl = "$base/$($release.id)/attach_files"
-$existingAssets = Invoke-RestMethod -Uri $uploadUrl -Headers $headers -TimeoutSec 30
+$existingAssets = Invoke-GiteeRequest -Uri $uploadUrl
 foreach ($asset in @($zip, $checksum)) {
     $existing = $existingAssets | Where-Object name -eq $asset.Name | Select-Object -First 1
     if ($existing) {
@@ -60,7 +73,7 @@ foreach ($asset in @($zip, $checksum)) {
         }
         catch {
             # A timed-out response may still have completed on Gitee.
-            $currentAssets = Invoke-RestMethod -Uri $uploadUrl -Headers $headers -TimeoutSec 30
+            $currentAssets = Invoke-GiteeRequest -Uri $uploadUrl
             if (-not ($currentAssets | Where-Object { $_.name -eq $asset.Name -and $_.size -eq $asset.Length })) {
                 if ($attempt -eq 2) { throw }
                 Write-Warning "Gitee upload did not complete; retrying $($asset.Name)."
@@ -71,7 +84,7 @@ foreach ($asset in @($zip, $checksum)) {
         break
     }
 }
-$publishedAssets = Invoke-RestMethod -Uri $uploadUrl -Headers $headers -TimeoutSec 30
+$publishedAssets = Invoke-GiteeRequest -Uri $uploadUrl
 foreach ($asset in @($zip, $checksum)) {
     if (-not ($publishedAssets | Where-Object { $_.name -eq $asset.Name -and $_.size -eq $asset.Length })) {
         throw "Gitee release is missing $($asset.Name)."
@@ -80,6 +93,6 @@ foreach ($asset in @($zip, $checksum)) {
 foreach ($older in $allReleases) {
     if ($older.tag_name -notmatch '^v\d+\.\d+\.\d+$' -or
         [version]($older.tag_name.Substring(1)) -ge $version) { continue }
-    Invoke-RestMethod -Uri "$base/$($older.id)" -Method Delete -Headers $headers -TimeoutSec 30 | Out-Null
+    Invoke-GiteeRequest -Uri "$base/$($older.id)" -Method Delete | Out-Null
     Write-Host "Removed older Gitee release: $($older.tag_name)"
 }
