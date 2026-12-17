@@ -89,6 +89,8 @@ internal static class DirectoryPageRenderer
                 if (previewable)
                     html.Append("<button class=\"actionButton previewAction\" type=\"button\" aria-label=\"预览 ")
                         .Append(WebUtility.HtmlEncode(name)).Append("\" title=\"预览\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/></svg></button>");
+                html.Append("<button class=\"actionButton shareAction\" type=\"button\" aria-label=\"复制分享链接 ")
+                    .Append(WebUtility.HtmlEncode(name)).Append("\" title=\"复制分享链接\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7l-2.3 2.3m2 4.9a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7l2.3-2.3\"/></svg></button>");
                 html.Append("<a class=\"actionButton\" href=\"").Append(WebUtility.HtmlEncode(fileUrl))
                     .Append("\" aria-label=\"下载 ").Append(WebUtility.HtmlEncode(name))
                     .Append("\" title=\"下载\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3\"/></svg></a></span>");
@@ -99,6 +101,12 @@ internal static class DirectoryPageRenderer
         html.Append("<nav class=\"pager\" aria-label=\"文件分页\"><label>每页 <select id=\"pageSize\"><option value=\"10\" selected>10 项</option><option value=\"25\">25 项</option><option value=\"50\">50 项</option><option value=\"100\">100 项</option></select></label><div><button id=\"prevPage\" type=\"button\">上一页</button><span id=\"pageInfo\">第 1 / 1 页</span><button id=\"nextPage\" type=\"button\">下一页</button></div></nav>");
         html.Append("<dialog class=\"previewDialog\" id=\"previewDialog\"><div class=\"previewHeader\"><strong id=\"previewTitle\"></strong><button id=\"closePreview\" type=\"button\" aria-label=\"关闭预览\">×</button></div><div class=\"previewStage\"><img id=\"previewImage\" alt=\"\" hidden><iframe id=\"previewFrame\" title=\"PDF 预览\" hidden></iframe><pre id=\"previewText\" hidden></pre><audio id=\"previewAudio\" controls hidden></audio><video id=\"previewVideo\" controls playsinline hidden></video><p id=\"previewStatus\" role=\"status\" hidden></p></div><a id=\"downloadPreview\">下载原文件</a><button type=\"button\" class=\"checksumAction\" id=\"previewChecksum\">校验文件</button></dialog>");
         html.Append("""
+            <p class="shareToast" id="shareToast" role="status" hidden></p>
+            <dialog class="previewDialog checksumDialog" id="shareDialog" aria-labelledby="shareTitle">
+              <div class="previewHeader"><strong id="shareTitle">分享链接</strong><button id="closeShare" type="button" aria-label="关闭分享链接">×</button></div>
+              <p>地址已选中，可按 Ctrl + C 或长按复制。</p>
+              <label>文件下载地址 <input id="shareUrl" type="text" readonly></label>
+            </dialog>
             <dialog class="previewDialog checksumDialog" id="checksumDialog" aria-labelledby="checksumTitle">
               <div class="previewHeader"><strong id="checksumTitle">文件校验</strong><button id="closeChecksum" type="button" aria-label="关闭校验">×</button></div>
               <p id="checksumMessage" role="status"></p>

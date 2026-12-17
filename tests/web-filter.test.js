@@ -51,6 +51,7 @@ Object.assign(previewRow.dataset, {
 const thumbnail = { ...control(), dataset: { preview: '/_kutu/preview?path=picture.png' }, closest: () => previewRow };
 const previewAction = { ...control(), closest: () => previewRow };
 const previewTrigger = { ...control(), closest: () => previewRow, focus() { this.focused = true; } };
+const shareButton = { ...control(), closest: () => previewRow };
 previewRow.querySelector = selector => selector === 'time' ? previewRow.time
   : selector === '.thumbButton' ? thumbnail : { href: '/picture.png' };
 const stored = new Map();
@@ -84,6 +85,10 @@ const elements = {
   previewTitle: control(),
   downloadPreview: control(),
   closePreview: control(),
+  shareDialog: { ...control(), showModal() { this.open = true; }, close() { this.open = false; } },
+  shareUrl: { ...control(), focus() {}, select() { this.selected = true; } },
+  shareToast: control(),
+  closeShare: control(),
   checksumDialog: { ...control(), showModal() { this.open = true; }, close() { this.open = false; } },
   checksumTitle: control(),
   checksumMessage: control(),
@@ -102,7 +107,7 @@ const elements = {
 const document = {
   events: {},
   addEventListener(name, callback) { this.events[name] = callback; },
-  querySelectorAll: () => [thumbnail, previewAction, previewTrigger],
+  querySelectorAll: selector => selector === '.shareAction' ? [shareButton] : [thumbnail, previewAction, previewTrigger],
   getElementById: id => {
     assert.ok(elements[id], `missing element ${id}`);
     return elements[id];
@@ -356,4 +361,36 @@ async function checkUploadResume() {
   waiting.get('c.txt')();
   console.log('PASS: a multi-file selection starts two transfers and keeps the remaining file queued');
 }
-checkUploadResume().catch(error => { console.error(error); process.exitCode = 1; });
+async function checkFileShareLink() {
+  const origin = 'http://192.168.24.29:1234';
+  const filePath = '/%E5%AD%90%E7%9B%AE%E5%BD%95/a%20%26%20b%23.txt';
+  let selectedField;
+  let copied;
+  const shareDocument = {
+    ...document,
+    body: { append(field) { selectedField = field; } },
+    createElement: () => ({ select() {}, remove() {} }),
+    execCommand(command) {
+      assert.equal(command, 'copy');
+      copied = selectedField.value;
+      return true;
+    }
+  };
+  vm.runInNewContext(source, {
+    document: shareDocument, localStorage, Intl, Date, Number, Set, URL, URLSearchParams, AbortController,
+    location: { origin }, navigator: {}, setTimeout: () => 1, clearTimeout
+  });
+  const previous = previewRow.dataset.download;
+  previewRow.dataset.download = filePath;
+  await shareButton.events.click();
+  assert.equal(copied, origin + filePath);
+  assert.equal(elements.shareToast.textContent, '已复制下载链接');
+  shareDocument.execCommand = () => false;
+  await shareButton.events.click();
+  assert.equal(elements.shareDialog.open, true);
+  assert.equal(elements.shareUrl.value, origin + filePath);
+  assert.equal(elements.shareUrl.selected, true);
+  previewRow.dataset.download = previous;
+  console.log('PASS: LAN file link preserves encoded path and offers manual copy when clipboard is blocked');
+}
+checkFileShareLink().then(checkUploadResume).catch(error => { console.error(error); process.exitCode = 1; });

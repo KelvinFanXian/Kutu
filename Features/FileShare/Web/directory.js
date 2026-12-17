@@ -151,6 +151,61 @@ nextPage.addEventListener('click', () => {
 });
 applyFilters();
 
+const shareDialog = document.getElementById('shareDialog');
+const shareUrl = document.getElementById('shareUrl');
+const shareToast = document.getElementById('shareToast');
+let shareToastTimer;
+function copyWithSelection(text) {
+  const field = document.createElement('textarea');
+  field.className = 'clipboardField';
+  field.value = text;
+  field.readOnly = true;
+  const previousFocus = document.activeElement;
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+  }
+}
+async function copyShareLink(button) {
+  const row = button.closest('.item');
+  const address = new URL(row.dataset.download, location.origin);
+  if (['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)) {
+    showShareToast('请用 Kutu 提供的局域网地址打开网页，再复制分享链接。');
+    return;
+  }
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(address.href);
+      showShareToast('已复制下载链接');
+      return;
+    } catch { }
+  }
+  if (copyWithSelection(address.href)) {
+    showShareToast('已复制下载链接');
+    return;
+  }
+  shareUrl.value = address.href;
+  if (!shareDialog.open) shareDialog.showModal();
+  shareUrl.focus();
+  shareUrl.select();
+}
+function showShareToast(message) {
+  clearTimeout(shareToastTimer);
+  shareToast.hidden = false;
+  shareToast.textContent = message;
+  shareToastTimer = setTimeout(() => { shareToast.hidden = true; }, 3500);
+}
+for (const button of document.querySelectorAll('.shareAction')) {
+  button.addEventListener('click', () => copyShareLink(button));
+}
+document.getElementById('closeShare').addEventListener('click', () => shareDialog.close());
+
 const previewDialog = document.getElementById('previewDialog');
 const previewImage = document.getElementById('previewImage');
 const previewFrame = document.getElementById('previewFrame');

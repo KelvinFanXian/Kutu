@@ -46,6 +46,7 @@ File.WriteAllText(Path.Combine(shared, "unsafe.svg"), "<svg><script>alert(1)</sc
 File.SetLastWriteTimeUtc(Path.Combine(shared, "old.jpg"), new DateTime(2020, 1, 2, 3, 4, 0, DateTimeKind.Utc));
 File.WriteAllText(Path.Combine(shared, "recent-z.txt"), "new", Encoding.UTF8);
 File.WriteAllText(Path.Combine(shared, "子目录", "中文.txt"), "nested", Encoding.UTF8);
+File.WriteAllText(Path.Combine(shared, "子目录", "中文 #1.txt"), "shared link", Encoding.UTF8);
 File.WriteAllText(Path.Combine(scratch, "secret.txt"), "secret", Encoding.UTF8);
 
 var reservation = new TcpListener(IPAddress.Loopback, 0);
@@ -309,6 +310,14 @@ try
     var nested = await client.GetAsync("/子目录/中文.txt");
     Check(nested.StatusCode == HttpStatusCode.OK && await nested.Content.ReadAsStringAsync() == "nested",
         "中文路径下载");
+    var linkedDirectory = await client.GetStringAsync("/子目录/");
+    var linkedPath = "/" + Uri.EscapeDataString("子目录") + "/" + Uri.EscapeDataString("中文 #1.txt");
+    using var linkedFile = await client.GetAsync(linkedPath);
+    Check(linkedDirectory.Contains("class=\"actionButton shareAction\"") &&
+          linkedDirectory.Contains($"data-download=\"{linkedPath}\"") &&
+          linkedFile.Content.Headers.ContentDisposition?.DispositionType == "attachment" &&
+          await linkedFile.Content.ReadAsStringAsync() == "shared link",
+        "文件分享按钮复用子目录中带特殊字符的附件直达地址");
 
     using var head = new HttpRequestMessage(HttpMethod.Head, "/a%20%26%20b.txt");
     var headResponse = await client.SendAsync(head);
