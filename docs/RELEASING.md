@@ -10,11 +10,14 @@ Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.
 
 1. 完成功能、测试和文档，递增版本并分别推送 GitHub 与 Gitee 的 `main`。
 2. GitHub Actions 自动创建 `v<版本>` Release，上传 EXE、ZIP 和 `.sha256`。检查 [发布任务](https://github.com/KelvinFanXian/Kutu/actions/workflows/release.yml) 成功、[Release](https://github.com/KelvinFanXian/Kutu/releases) 附件齐全。
-3. GitHub 仓库的 `GITEE_TOKEN` Actions Secret 已配置。工作流会把 ZIP 和校验文件发布到 Gitee，并在验证新附件完整后删除较旧的 Gitee Release，只保留最新版。缺少令牌或镜像失败会使工作流报错。令牌需要具有 Kutu 仓库发布权限；不要提交令牌或在聊天中粘贴。
-4. 从旧版 Kutu 点击“检查更新”，确认能发现、下载、校验并重启到新版。
+3. 从旧版 Kutu 点击“检查更新”，确认能发现、下载、校验并重启到新版。
 
-首次配置 `GITEE_TOKEN` 之前生成的**最新版**，可在 GitHub Actions 手动运行 **Windows release**，将 `release_tag` 填为对应标签。工作流会从已有 GitHub Release 下载 ZIP 和校验文件，再创建 Gitee 镜像；传入比当前 Gitee Release 更旧的版本时会跳过。
+## 按需发布到 Gitee
 
-## 当前验证
+收到明确要求后，从 GitHub Release 下载同版本的 `Kutu-win-x64.zip` 和 `.sha256`，核对 SHA-256。将有发布权限的令牌放入当前终端的临时环境变量 `GITEE_TOKEN`，运行以下命令。
 
-`v0.1.16` 已在 GitHub 和 Gitee 正式发布，Gitee 只保留这个最新版。两处公开下载的 ZIP 大小和 SHA-256 一致。GitHub 运行器访问 Gitee 曾出现超时和 DNS 失败；镜像脚本对元数据请求进行有限重试。若运行器仍无法访问 Gitee，按本文件的补传流程从本机上传同一份经校验的 GitHub 正式附件。
+```powershell
+./scripts/publish-gitee-release.ps1 -Tag v0.1.18 -ZipPath Kutu-win-x64.zip -ChecksumPath Kutu-win-x64.zip.sha256
+```
+
+脚本核对新附件后会清理较旧的 Gitee Release。发布完成后，从 Gitee 公开地址下载 ZIP 并复核 SHA-256。版本号和文件路径按本次发布调整。

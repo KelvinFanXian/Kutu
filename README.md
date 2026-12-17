@@ -284,7 +284,7 @@ sequenceDiagram
     Helper->>App: 启动新版 Kutu
 ```
 
-推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release。发布成功后，旧版的「检查更新」会发现新版本。Gitee 只保留最新版。跨站网络导致自动镜像失败时，可从本机补传经校验的 GitHub 正式附件。详见[发布说明](docs/RELEASING.md)。
+推送新的版本号到 `main` 后，GitHub Actions 会测试、构建并创建正式 Release。发布成功后，旧版的「检查更新」会发现新版本。Gitee 的更新包按需手动发布，只保留最新版。详见[发布说明](docs/RELEASING.md)。
 
 ## 开机自启
 
