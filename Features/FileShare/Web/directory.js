@@ -173,12 +173,12 @@ function copyWithSelection(text) {
   }
 }
 async function copyShareLink(button) {
-  const row = button.closest('.item');
-  const address = new URL(row.dataset.download, location.origin);
-  if (['localhost', '127.0.0.1', '[::1]'].includes(address.hostname)) {
-    showShareToast('请用 Kutu 提供的局域网地址打开网页，再复制分享链接。');
+  if (!shareOrigin) {
+    showShareToast('Kutu 未找到局域网 IPv4 地址。请在分享电脑上检查网络，刷新网页后再试。');
     return;
   }
+  const row = button.closest('.item');
+  const address = new URL(row.dataset.download, shareOrigin);
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(address.href);

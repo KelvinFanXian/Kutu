@@ -6,6 +6,7 @@ namespace Kutu.Features.FileShare;
 
 internal sealed record LocalAddress(string Name, IPAddress Ip, int Priority)
 {
+    public string HttpOrigin(int port) => $"http://{Ip}:{port}";
     public override string ToString() => $"{Ip}  ·  {Name}";
 }
 

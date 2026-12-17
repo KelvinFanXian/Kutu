@@ -11,7 +11,7 @@ internal static class DirectoryPageRenderer
     private static readonly string Css = ReadResource("Kutu.FileShare.DirectoryCss");
     private static readonly string Script = ReadResource("Kutu.FileShare.DirectoryJs");
 
-    public static string Render(string[] segments, string[] paths, string uploadToken, string shareScope, string nonce)
+    public static string Render(string[] segments, string[] paths, string uploadToken, string shareScope, string nonce, string? shareOrigin)
     {
         var title = segments.Length == 0 ? "共享文件夹" : segments[^1];
         var html = new StringBuilder(4096 + paths.Length * 320);
@@ -119,6 +119,8 @@ internal static class DirectoryPageRenderer
         html.Append(System.Text.Json.JsonSerializer.Serialize(uploadToken));
         html.Append(";const shareScope=");
         html.Append(System.Text.Json.JsonSerializer.Serialize(shareScope));
+        html.Append(";const shareOrigin=");
+        html.Append(System.Text.Json.JsonSerializer.Serialize(shareOrigin));
         html.Append(";const uploadPath=");
         html.Append(System.Text.Json.JsonSerializer.Serialize(string.Join('/', segments)));
         html.Append(';').Append(Script).Append("</script></main></body></html>");

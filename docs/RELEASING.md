@@ -10,7 +10,7 @@ Gitee 普通项目的单个 Release 附件上限为 [100 MB](https://help.gitee.
 
 1. 完成功能、测试和文档，递增版本并分别推送 GitHub 与 Gitee 的 `main`。
 2. GitHub Actions 自动创建 `v<版本>` Release，上传 EXE、ZIP 和 `.sha256`。检查 [发布任务](https://github.com/KelvinFanXian/Kutu/actions/workflows/release.yml) 成功、[Release](https://github.com/KelvinFanXian/Kutu/releases) 附件齐全。
-3. 从旧版 Kutu 点击“检查更新”，确认能发现、下载、校验并重启到新版。
+3. 从旧版 Kutu 点击“检查更新”，确认能发现、下载、校验并重启到新版。从 v0.1.19 更新时，分别验证原本开启和停止两种状态下的文件夹与分享状态。
 
 ## 按需发布到 Gitee
 

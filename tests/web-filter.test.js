@@ -362,7 +362,7 @@ async function checkUploadResume() {
   console.log('PASS: a multi-file selection starts two transfers and keeps the remaining file queued');
 }
 async function checkFileShareLink() {
-  const origin = 'http://192.168.24.29:1234';
+  const shareOrigin = 'http://192.168.24.29:1234';
   const filePath = '/%E5%AD%90%E7%9B%AE%E5%BD%95/a%20%26%20b%23.txt';
   let selectedField;
   let copied;
@@ -376,21 +376,27 @@ async function checkFileShareLink() {
       return true;
     }
   };
-  vm.runInNewContext(source, {
+  const context = {
     document: shareDocument, localStorage, Intl, Date, Number, Set, URL, URLSearchParams, AbortController,
-    location: { origin }, navigator: {}, setTimeout: () => 1, clearTimeout
-  });
+    shareOrigin, location: { origin: 'https://files.home:8443' }, navigator: {}, setTimeout: () => 1, clearTimeout
+  };
+  vm.runInNewContext(source, context);
   const previous = previewRow.dataset.download;
   previewRow.dataset.download = filePath;
   await shareButton.events.click();
-  assert.equal(copied, origin + filePath);
+  assert.equal(copied, shareOrigin + filePath);
   assert.equal(elements.shareToast.textContent, '已复制下载链接');
   shareDocument.execCommand = () => false;
   await shareButton.events.click();
   assert.equal(elements.shareDialog.open, true);
-  assert.equal(elements.shareUrl.value, origin + filePath);
+  assert.equal(elements.shareUrl.value, shareOrigin + filePath);
   assert.equal(elements.shareUrl.selected, true);
+  elements.shareDialog.close();
+  context.shareOrigin = null;
+  await shareButton.events.click();
+  assert.match(elements.shareToast.textContent, /未找到局域网 IPv4 地址/);
+  assert.equal(elements.shareDialog.open, false);
   previewRow.dataset.download = previous;
-  console.log('PASS: LAN file link preserves encoded path and offers manual copy when clipboard is blocked');
+  console.log('PASS: LAN file link uses the recommended origin, preserves encoded paths, and supports manual copy');
 }
 checkFileShareLink().then(checkUploadResume).catch(error => { console.error(error); process.exitCode = 1; });

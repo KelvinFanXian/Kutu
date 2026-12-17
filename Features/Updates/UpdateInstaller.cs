@@ -5,10 +5,14 @@ namespace Kutu.Features.Updates;
 
 internal static class UpdateInstaller
 {
-    internal static void Apply(string target, string processIdText)
+    internal const string ApplyArgument = "--kutu-apply-update";
+    internal const string ResumeFileShareArgument = "--kutu-resume-file-share";
+
+    internal static void Apply(string target, string processIdText, string? resumeFolder)
     {
         if (!int.TryParse(processIdText, out var processId) || processId <= 0 ||
-            !Path.IsPathFullyQualified(target) || !Path.GetFileName(target).Equals("Kutu.exe", StringComparison.OrdinalIgnoreCase))
+            !Path.IsPathFullyQualified(target) || !Path.GetFileName(target).Equals("Kutu.exe", StringComparison.OrdinalIgnoreCase) ||
+            (resumeFolder is not null && !Path.IsPathFullyQualified(resumeFolder)))
             throw new ArgumentException("更新参数无效。");
         try
         {
@@ -18,7 +22,18 @@ internal static class UpdateInstaller
         catch (ArgumentException) { /* The old process has already exited. */ }
         var source = Environment.ProcessPath ?? throw new InvalidOperationException("找不到更新程序。");
         ReplaceFile(source, target);
-        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(target)! });
+        Process.Start(CreateRelaunchInfo(target, resumeFolder));
+    }
+
+    internal static ProcessStartInfo CreateRelaunchInfo(string target, string? resumeFolder)
+    {
+        var launch = new ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(target)! };
+        if (resumeFolder is not null)
+        {
+            launch.ArgumentList.Add(ResumeFileShareArgument);
+            launch.ArgumentList.Add(resumeFolder);
+        }
+        return launch;
     }
 
     internal static void ReplaceFile(string source, string target)

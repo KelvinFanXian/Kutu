@@ -85,6 +85,16 @@ try
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) is null, "首次无远程连接记录");
     RemoteDesktopTools.SaveLastTarget(remoteSettings, "192.168.1.23:3390");
     Check(RemoteDesktopTools.LoadLastTarget(remoteSettings) == "192.168.1.23:3390", "记住上次连接地址");
+    Check(ShareFolderPreference.Load(remoteSettings) is null, "首次启动没有共享文件夹记录");
+    var rememberedFolder = Path.Combine(shared, "子目录 空格");
+    ShareFolderPreference.Save(remoteSettings, shared);
+    ShareFolderPreference.Save(remoteSettings, rememberedFolder);
+    Check(ShareFolderPreference.Load(remoteSettings) == rememberedFolder,
+        "记住最近选过的文件夹，即使磁盘暂时不可用也保留路径");
+    Check(UpdateInstaller.CreateRelaunchInfo(launchPath, rememberedFolder).ArgumentList
+            .SequenceEqual([UpdateInstaller.ResumeFileShareArgument, rememberedFolder]) &&
+          UpdateInstaller.CreateRelaunchInfo(launchPath, null).ArgumentList.Count == 0,
+        "更新重启只对原本正在分享的目录携带恢复参数，保留中文与空格");
     var historyPath = Path.Combine(scratch, "clipboard-history.json");
     var history = new ClipboardHistoryStore(historyPath);
     Check(!history.Enabled && !history.Record("默认不记录"), "剪贴板历史首次默认关闭");
@@ -310,14 +320,21 @@ try
     var nested = await client.GetAsync("/子目录/中文.txt");
     Check(nested.StatusCode == HttpStatusCode.OK && await nested.Content.ReadAsStringAsync() == "nested",
         "中文路径下载");
-    var linkedDirectory = await client.GetStringAsync("/子目录/");
+    using var aliasRequest = new HttpRequestMessage(HttpMethod.Get, "/子目录/");
+    aliasRequest.Headers.Host = "files.home:4321";
+    using var aliasResponse = await client.SendAsync(aliasRequest);
+    var linkedDirectory = await aliasResponse.Content.ReadAsStringAsync();
     var linkedPath = "/" + Uri.EscapeDataString("子目录") + "/" + Uri.EscapeDataString("中文 #1.txt");
     using var linkedFile = await client.GetAsync(linkedPath);
-    Check(linkedDirectory.Contains("class=\"actionButton shareAction\"") &&
+    var recommendedOrigin = NetworkAddresses.GetCurrent().FirstOrDefault()?.HttpOrigin(port);
+    Check(aliasResponse.IsSuccessStatusCode &&
+          linkedDirectory.Contains($"const shareOrigin={JsonSerializer.Serialize(recommendedOrigin)};") &&
+          !linkedDirectory.Contains("files.home") &&
+          linkedDirectory.Contains("class=\"actionButton shareAction\"") &&
           linkedDirectory.Contains($"data-download=\"{linkedPath}\"") &&
           linkedFile.Content.Headers.ContentDisposition?.DispositionType == "attachment" &&
           await linkedFile.Content.ReadAsStringAsync() == "shared link",
-        "文件分享按钮复用子目录中带特殊字符的附件直达地址");
+        "主机别名访问时输出推荐 IP，保留子目录和文件名中的特殊字符");
 
     using var head = new HttpRequestMessage(HttpMethod.Head, "/a%20%26%20b.txt");
     var headResponse = await client.SendAsync(head);

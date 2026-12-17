@@ -99,8 +99,8 @@ internal sealed class SharedSnippetServer : IDisposable
         var app = _app;
         _app = null;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try { await app.StopAsync(timeout.Token); }
-        finally { await app.DisposeAsync(); }
+        try { await app.StopAsync(timeout.Token).ConfigureAwait(false); }
+        finally { await app.DisposeAsync().ConfigureAwait(false); }
     }
 
     public void Dispose() => StopAsync().GetAwaiter().GetResult();

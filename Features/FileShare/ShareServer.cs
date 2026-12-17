@@ -74,8 +74,8 @@ internal sealed class ShareServer : IDisposable
         var app = _app;
         _app = null;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try { await app.StopAsync(timeout.Token); }
-        finally { await app.DisposeAsync(); }
+        try { await app.StopAsync(timeout.Token).ConfigureAwait(false); }
+        finally { await app.DisposeAsync().ConfigureAwait(false); }
     }
 
     public void Dispose() => StopAsync().GetAwaiter().GetResult();
@@ -525,7 +525,8 @@ internal sealed class ShareServer : IDisposable
             .ToArray();
         var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
         context.Response.Headers["Content-Security-Policy"] = $"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; connect-src 'self'; img-src 'self'; frame-src 'self'; media-src 'self'";
-        var html = DirectoryPageRenderer.Render(segments, items, _uploadToken, _shareScope, nonce);
+        var shareOrigin = NetworkAddresses.GetCurrent().FirstOrDefault()?.HttpOrigin(Port);
+        var html = DirectoryPageRenderer.Render(segments, items, _uploadToken, _shareScope, nonce, shareOrigin);
         context.Response.ContentType = "text/html; charset=utf-8";
         if (!HttpMethods.IsHead(context.Request.Method))
             await context.Response.WriteAsync(html);

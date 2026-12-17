@@ -8,14 +8,15 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args.Length == 3 && e.Args[0] == "--kutu-apply-update")
+        if (e.Args is [UpdateInstaller.ApplyArgument, var target, var processId, ..] && e.Args.Length <= 4)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try { UpdateInstaller.Apply(e.Args[1], e.Args[2]); }
+            try { UpdateInstaller.Apply(target, processId, e.Args.ElementAtOrDefault(3)); }
             catch (Exception ex) { MessageBox.Show($"更新未能完成：{ex.Message}", "Kutu", MessageBoxButton.OK, MessageBoxImage.Error); }
             Shutdown();
             return;
         }
-        new MainWindow().Show();
+        var resumeFolder = e.Args is [UpdateInstaller.ResumeFileShareArgument, var folder] ? folder : null;
+        new MainWindow(resumeFolder).Show();
     }
 }

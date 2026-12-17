@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private ShareServer? _server;
     private string? _folder;
     private bool _busy;
+    private Task _shareTransition = Task.CompletedTask;
     private static readonly HttpClient UpdateClient = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly ReleaseUpdater _updater = new(UpdateClient);
     private UpdateChoice? _availableUpdate;
@@ -27,10 +28,10 @@ public partial class MainWindow : Window
     private int _remotePort = 3389;
     private bool _checkingRemoteStatus;
     private RemoteDesktopStatus? _remoteStatus;
-    private static readonly string RemoteSettingsDirectory = Path.Combine(
+    private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kutu");
 
-    public MainWindow()
+    public MainWindow(string? resumeFolder = null)
     {
         InitializeComponent();
         ShowPage(KutuPage.FileShare);
@@ -40,9 +41,24 @@ public partial class MainWindow : Window
         InitializeNotebook();
         VersionText.Text = $"v{GetCurrentVersion().ToString(3)}";
         InitializeAutoStart();
-        RemoteTargetInput.Text = RemoteDesktopTools.LoadLastTarget(RemoteSettingsDirectory) ?? "";
+        RemoteTargetInput.Text = RemoteDesktopTools.LoadLastTarget(SettingsDirectory) ?? "";
+        var resumeShare = resumeFolder is not null && Path.IsPathFullyQualified(resumeFolder);
+        _folder = resumeShare ? resumeFolder : ShareFolderPreference.Load(SettingsDirectory);
+        if (_folder is not null)
+        {
+            FolderText.Text = _folder;
+            StatusText.Text = Directory.Exists(_folder)
+                ? "已保留上次的文件夹。可以直接开始分享。"
+                : "上次的文件夹暂时不可用。连接磁盘后可重试，或重新选择。";
+            SetBusy(false);
+        }
         Loaded += async (_, _) =>
         {
+            if (resumeShare)
+            {
+                resumeShare = false;
+                await (_shareTransition = StartSharingAsync(restoring: true));
+            }
             RefreshRemoteAddresses();
             await RefreshRemoteStatusAsync();
             await CheckForUpdateAsync(silent: true);
@@ -83,18 +99,24 @@ public partial class MainWindow : Window
     private void ChooseFolder_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "选择要分享的文件夹", Multiselect = false };
+        if (Directory.Exists(_folder)) dialog.InitialDirectory = _folder!;
         if (dialog.ShowDialog(this) != true) return;
         _folder = dialog.FolderName;
         FolderText.Text = _folder;
         StatusText.Text = "文件夹已选择。点击“开始分享”。";
+        try { ShareFolderPreference.Save(SettingsDirectory, _folder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { StatusText.Text = "可以开始分享，但暂时无法记住此文件夹。"; }
         StartButton.IsEnabled = _server is null && !_busy;
     }
 
-    private async void Start_Click(object sender, RoutedEventArgs e)
+    private async void Start_Click(object sender, RoutedEventArgs e) => await (_shareTransition = StartSharingAsync());
+
+    private async Task StartSharingAsync(bool restoring = false)
     {
         if (_folder is null || !Directory.Exists(_folder))
         {
-            StatusText.Text = "文件夹不存在，请重新选择。";
+            StatusText.Text = "文件夹暂时不可用。连接磁盘后可重试，或重新选择。";
             return;
         }
 
@@ -104,7 +126,7 @@ public partial class MainWindow : Window
         {
             await server.StartAsync();
             _server = server;
-            StatusText.Text = $"正在分享：{_folder}";
+            StatusText.Text = restoring ? $"更新后已恢复分享：{_folder}" : $"正在分享：{_folder}";
             RefreshAddresses();
         }
         catch (Exception ex)
@@ -121,7 +143,9 @@ public partial class MainWindow : Window
         finally { SetBusy(false); }
     }
 
-    private async void Stop_Click(object sender, RoutedEventArgs e)
+    private async void Stop_Click(object sender, RoutedEventArgs e) => await (_shareTransition = StopSharingAsync());
+
+    private async Task StopSharingAsync()
     {
         if (_server is null) return;
         SetBusy(true);
@@ -149,7 +173,7 @@ public partial class MainWindow : Window
             CopyStatusText.Text = "未找到可用的局域网 IPv4 地址。请连接 Wi-Fi 或网线后再试。";
             return;
         }
-        var url = $"http://{address.Ip}:{_server.Port}/";
+        var url = address.HttpOrigin(_server.Port) + "/";
         try
         {
             Clipboard.SetText(url);
@@ -165,7 +189,7 @@ public partial class MainWindow : Window
     private void AddressPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_server is not null && AddressPicker.SelectedItem is LocalAddress address)
-            UrlText.Text = $"http://{address.Ip}:{_server.Port}/";
+            UrlText.Text = address.HttpOrigin(_server.Port) + "/";
     }
 
     private async void CopyRemoteCommand_Click(object sender, RoutedEventArgs e)
@@ -299,7 +323,7 @@ public partial class MainWindow : Window
             RemoteDesktopTools.OpenClient(target);
             try
             {
-                RemoteDesktopTools.SaveLastTarget(RemoteSettingsDirectory, target);
+                RemoteDesktopTools.SaveLastTarget(SettingsDirectory, target);
                 RemoteClientStatusText.Text = "已打开 Windows 远程桌面连接。Kutu 已记住此地址，下次可直接连接；请按系统提示登录。";
             }
             catch (Exception) { RemoteClientStatusText.Text = "已打开 Windows 远程桌面连接，请按系统提示登录。"; }
@@ -366,7 +390,7 @@ public partial class MainWindow : Window
             UpdateStatusText.Text = "请使用发布版 Kutu.exe 更新。";
             return;
         }
-        if (MessageBox.Show(this, "将下载新版本并重启 Kutu。重启时当前文件分享会停止，是否继续？",
+        if (MessageBox.Show(this, "将下载新版本并重启 Kutu。正在进行的文件分享会短暂中断，重启后将自动恢复。是否继续？",
                 "更新 Kutu", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _installingUpdate = true;
         CheckUpdateButton.IsEnabled = false;
@@ -377,12 +401,17 @@ public partial class MainWindow : Window
             var progress = new Progress<int>(value => UpdateStatusText.Text = $"正在从 {source} 下载更新… {value}%");
             var package = await _updater.DownloadBestAsync(_availableUpdate,
                 selected => { source = selected; UpdateStatusText.Text = $"正在连接 {selected}…"; }, progress);
+            while (!_shareTransition.IsCompleted) await _shareTransition;
+            if (_folder is not null) ShareFolderPreference.Save(SettingsDirectory, _folder);
             UpdateStatusText.Text = "正在重启以完成更新…";
-            Process.Start(new ProcessStartInfo(package)
+            var launch = new ProcessStartInfo(package)
             {
                 UseShellExecute = true,
-                ArgumentList = { "--kutu-apply-update", target, Environment.ProcessId.ToString() }
-            });
+                ArgumentList = { UpdateInstaller.ApplyArgument, target, Environment.ProcessId.ToString() }
+            };
+            if (_server is not null && _folder is not null) launch.ArgumentList.Add(_folder);
+            using var installer = Process.Start(launch) ?? throw new InvalidOperationException("无法启动更新程序。");
+            await StopSharingAsync();
             Application.Current.Shutdown();
         }
         catch (Exception ex)
